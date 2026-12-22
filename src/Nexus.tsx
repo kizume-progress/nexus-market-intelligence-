@@ -36,7 +36,6 @@ function NexusHome() {
   const [lastUpdated, setLastUpdated] = useState("WAITING FOR FIRST MARKET TICK");
   const heroRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const coreCanvasRef = useRef<HTMLCanvasElement>(null);
   const shellRef = useRef<HTMLElement>(null);
   const powerCanvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -349,11 +348,15 @@ function NexusHome() {
     const draw = () => {
       const w = host.clientWidth, h = host.clientHeight;
       ctx.clearRect(0, 0, w, h);
-      for (let i = 0; i < 42; i++) {
-        const x = (i * 137.5 + frame * (i % 3 + .12)) % Math.max(1, w);
-        const y = (i * 71.7 + Math.sin(frame * .012 + i) * 22) % Math.max(1, h);
-        ctx.beginPath(); ctx.arc(x, y, i % 7 === 0 ? 1.4 : .65, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(205,145,255," + (.13 + (i % 5) * .065) + ")"; ctx.fill();
+      for (let i = 0; i < 30; i++) {
+        const side = i % 2;
+        const band = w * .17;
+        const x = side === 0
+          ? (i * 31.7 + frame * (i % 3 + .08)) % Math.max(1, band)
+          : w - ((i * 31.7 + frame * (i % 3 + .08)) % Math.max(1, band));
+        const y = (i * 71.7 + Math.sin(frame * .009 + i) * 18) % Math.max(1, h);
+        ctx.beginPath(); ctx.arc(x, y, i % 8 === 0 ? 1.25 : .6, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(205,145,255," + (.12 + (i % 5) * .055) + ")"; ctx.fill();
       }
       frame++;
       if (visible && !motion.matches) raf = window.requestAnimationFrame(draw);
@@ -376,92 +379,6 @@ function NexusHome() {
     };
   }, []);
 
-  useEffect(() => {
-    const canvas = coreCanvasRef.current;
-    const host = canvas?.parentElement;
-    const ctx = canvas?.getContext("2d", { alpha: true });
-    if (!canvas || !host || !ctx) return;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const compact = window.matchMedia("(max-width: 700px)");
-    const makeParticles = () => {
-      const count = compact.matches ? 260 : 520;
-      return Array.from({ length: count }, (_, i) => ({
-        u: (i / count) * Math.PI * 2,
-        v: (i * 2.399963) % (Math.PI * 2),
-        speed: .00012 + ((i * 13) % 9) * .000025,
-        size: .45 + ((i * 17) % 8) * .11,
-        phase: (i * 7.13) % (Math.PI * 2)
-      }));
-    };
-    let particles = makeParticles();
-    let angle = 0, raf = 0, visible = !document.hidden, width = 0, height = 0, lastFrame = 0;
-    const resize = () => {
-      const rect = host.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.15);
-      width = rect.width; height = rect.height;
-      canvas.width = Math.max(1, Math.round(width * dpr));
-      canvas.height = Math.max(1, Math.round(height * dpr));
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    const draw = (now = 0) => {
-      if (now - lastFrame < 32 && visible && !motion.matches) {
-        raf = window.requestAnimationFrame(draw);
-        return;
-      }
-      lastFrame = now;
-      ctx.clearRect(0, 0, width, height);
-      const scale = Math.min(width, height) * .39;
-      const cx = width / 2, cy = height / 2;
-      const tilt = .58, ca = Math.cos(angle), sa = Math.sin(angle);
-      const ct = Math.cos(tilt), st = Math.sin(tilt);
-      const projected: Array<{x:number;y:number;z:number;size:number;alpha:number}> = [];
-      for (const p of particles) {
-        const u = p.u + angle * (p.speed / .00012);
-        const v = p.v + angle * .24 + Math.sin(angle * 1.7 + p.phase) * .035;
-        const tube = .18 + .025 * Math.sin(angle * 1.2 + p.phase);
-        const ring = .72 + tube * Math.cos(v);
-        const x0 = ring * Math.cos(u), y0 = ring * Math.sin(u), z0 = tube * Math.sin(v);
-        const y1 = y0 * ct - z0 * st, z1 = y0 * st + z0 * ct;
-        const x = x0 * ca - z1 * sa, z = x0 * sa + z1 * ca;
-        const perspective = 1.55 / (1.55 - z * .34);
-        projected.push({ x: cx + x * scale * perspective, y: cy + y1 * scale * perspective, z, size: p.size * perspective, alpha: .2 + ((z + 1) / 2) * .68 });
-      }
-      projected.sort((a,b) => a.z-b.z);
-      ctx.lineWidth = .55;
-      for (let i = 0; i < projected.length; i += 3) {
-        const p = projected[i], q = projected[(i + 3) % projected.length];
-        if (Math.abs(p.z-q.z) < .22) {
-          ctx.strokeStyle = "rgba(190,112,255," + (Math.min(p.alpha,q.alpha)*.16).toFixed(3) + ")";
-          ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(q.x,q.y); ctx.stroke();
-        }
-      }
-      for (const p of projected) {
-        ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
-        ctx.fillStyle = "rgba(225,174,255," + p.alpha.toFixed(2) + ")"; ctx.fill();
-      }
-      const glow = ctx.createRadialGradient(cx,cy,scale*.025,cx,cy,scale*.62);
-      glow.addColorStop(0,"rgba(173,73,255,.13)");
-      glow.addColorStop(.48,"rgba(116,39,180,.055)");
-      glow.addColorStop(1,"rgba(7,3,13,0)");
-      ctx.fillStyle = glow; ctx.fillRect(cx-scale*.7,cy-scale*.7,scale*1.4,scale*1.4);
-      if (visible && !motion.matches) { angle += .012; raf = window.requestAnimationFrame(draw); }
-    };
-    const restart = () => { window.cancelAnimationFrame(raf); if (visible) draw(); };
-    const observer = new ResizeObserver(() => { resize(); restart(); });
-    const onVisibility = () => { visible = !document.hidden; restart(); };
-    const onDensity = () => { particles = makeParticles(); restart(); };
-    resize(); observer.observe(host); restart();
-    document.addEventListener("visibilitychange", onVisibility);
-    motion.addEventListener("change", restart);
-    compact.addEventListener("change", onDensity);
-    return () => {
-      window.cancelAnimationFrame(raf); observer.disconnect();
-      document.removeEventListener("visibilitychange", onVisibility);
-      motion.removeEventListener("change", restart);
-      compact.removeEventListener("change", onDensity);
-    };
-  }, []);
-
   // Continuous reactor-to-instrument energy streams. Coordinates are measured in the
   // document shell so the effect remains attached to cards while scrolling.
   useEffect(() => {
@@ -476,42 +393,42 @@ function NexusHome() {
     let height = 0;
     let lastFrame = 0;
     const resize = () => {
-      width = root.clientWidth;
-      height = root.scrollHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.15);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1);
       canvas.width = Math.max(1, Math.round(width * dpr));
       canvas.height = Math.max(1, Math.round(height * dpr));
-      canvas.style.height = height + "px";
+      canvas.style.width = "100vw";
+      canvas.style.height = "100vh";
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     const draw = (now = 0) => {
-      if (now - lastFrame < 32 && visible && !reducedMotion.matches) {
+      if (now - lastFrame < 50 && visible && !reducedMotion.matches) {
         raf = window.requestAnimationFrame(draw);
         return;
       }
       lastFrame = now;
       ctx.clearRect(0, 0, width, height);
-      const rootRect = root.getBoundingClientRect();
-      const reactor = root.querySelector(".nx-reactor");
-      const reactorRect = reactor?.getBoundingClientRect();
       const cards = Array.from(root.querySelectorAll<HTMLElement>(".nx-asset"));
-      if (reactorRect && cards.length) {
-        const sx = reactorRect.left + reactorRect.width / 2 - rootRect.left;
-        const sy = reactorRect.top + reactorRect.height / 2 - rootRect.top;
+      const hero = root.querySelector(".nx-hero");
+      const heroRect = hero?.getBoundingClientRect();
+      const sy = heroRect ? Math.max(80, Math.min(height - 80, heroRect.top + heroRect.height * .5)) : height * .5;
+      if (cards.length) {
         const time = now * 0.001;
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         cards.forEach((card, cardIndex) => {
           const rect = card.getBoundingClientRect();
-          const ex = rect.left + rect.width / 2 - rootRect.left;
-          const ey = rect.top + rect.height / 2 - rootRect.top;
+          if (rect.bottom < -80 || rect.top > height + 80) return;
+          const ex = rect.left + rect.width / 2;
+          const ey = rect.top + rect.height / 2;
+          const sx = ex < width / 2 ? 12 : width - 12;
           const dx = ex - sx;
           const dy = ey - sy;
           const bend = Math.min(150, Math.abs(dx) * .16 + Math.abs(dy) * .08);
           const cx = sx + dx * .52 + (cardIndex % 2 ? -bend : bend);
           const cy = sy + dy * .48 - bend * .42;
-          const direction = card.dataset.direction;
-          const accent = direction === "up" ? "105,255,190" : direction === "down" ? "255,112,145" : "205,139,255";
+          const accent = "198,126,255";
           ctx.beginPath();
           ctx.moveTo(sx, sy);
           ctx.quadraticCurveTo(cx, cy, ex, ey);
@@ -608,7 +525,7 @@ function NexusHome() {
         <div className="nx-cross nx-cross-h" /><div className="nx-cross nx-cross-v" />
         <div className="nx-hero-meta nx-meta-left">DATA ROUTING<br/><b>PUBLIC WEBSOCKETS</b><br/>MODE <b>READ ONLY</b></div>
         <div className="nx-hero-meta nx-meta-right">EXCHANGE NETWORK<br/><b>11 ENDPOINTS</b><br/>STATUS <b>LIVE MONITOR</b></div>
-        <div className="nx-reactor" aria-label="Animated circular market core"><canvas ref={coreCanvasRef} className="nx-core-sphere" aria-hidden="true"/><div className="nx-orbit nx-orbit-a"/><div className="nx-orbit nx-orbit-b"/><div className="nx-orbit nx-orbit-c"/><div className="nx-orbit nx-orbit-d"/><div className="nx-reactor-center"><span>GLOBAL INDEX</span><strong>∞</strong><span>MARKET CORE</span><small>SYNC <b>NETWORK</b></small></div></div>
+        <div className="nx-reactor" aria-label="Animated circular market core"><div className="nx-orbit nx-orbit-a"/><div className="nx-orbit nx-orbit-b"/><div className="nx-orbit nx-orbit-c"/><div className="nx-orbit nx-orbit-d"/><div className="nx-reactor-center"><span>GLOBAL INDEX</span><strong>∞</strong><span>MARKET CORE</span><small>SYNC <b>NETWORK</b></small></div></div>
         <div className="nx-hero-meta nx-meta-bottom-left">MARKET STREAM / <b>EVENT DRIVEN</b><br/>SOURCE <b>PUBLIC DATA</b></div>
         <div className="nx-hero-meta nx-meta-bottom-right">DATA INTEGRITY<br/><b>FRESH QUOTES</b><br/>EXECUTION <b>DISABLED</b></div>
         <div className="nx-hero-title"><span>THE MARKET, IN MOTION.</span><h1>See the signal<br/>inside the noise.</h1><p>A monochrome command view of global markets, momentum and flow.</p></div>
