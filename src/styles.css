@@ -326,3 +326,77 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role="button"]:focus-v
 .nx-detail-chart{background-image:radial-gradient(circle at 1px 1px,#b96aff20 .7px,transparent 1px);background-size:22px 22px}
 .nx-hero:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.28;background-image:radial-gradient(1px 1px at 12% 23%,#f1caff 99%,transparent),radial-gradient(1px 1px at 74% 19%,#dca5ff 99%,transparent),radial-gradient(1.5px 1.5px at 42% 72%,#fff 99%,transparent),radial-gradient(1px 1px at 88% 61%,#dca5ff 99%,transparent),radial-gradient(1px 1px at 22% 84%,#dca5ff 99%,transparent);background-size:280px 220px}
 @media(max-width:700px){.nx-asset-spark{height:42px}.nx-mini-line{height:34px}}
+
+
+/* NEXUS 3.0 — one responsive interface across desktop, tablet and phone */
+/* Keep the same visual language and controls; adapt only density and spacing. */
+.nx-shell{width:min(1560px,calc(100% - clamp(20px,4vw,64px)))}
+.nx-topbar{height:auto;min-height:70px;flex-wrap:wrap;padding:12px 0}
+.nx-nav{display:flex;align-items:center;gap:clamp(12px,2.2vw,30px)}
+.nx-top-status{white-space:nowrap}
+.nx-hero{height:clamp(560px,72svh,760px);min-height:560px}
+.nx-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.nx-assets{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px}
+.nx-charts{grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
+.nx-chart:first-child{grid-column:auto}
+.nx-flow-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.nx-network-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.nx-detail-backdrop{padding:clamp(10px,3vw,28px);place-items:center}
+.nx-detail{width:min(1120px,100%);max-height:calc(100dvh - 2 * clamp(10px,3vw,28px));border:1px solid #713b91;border-radius:12px}
+.nx-detail-quote{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.nx-detail-toolbar{align-items:center;flex-direction:row;flex-wrap:wrap}
+.nx-detail-chart{height:clamp(300px,52svh,460px);min-height:260px}
+.nx-footer{flex-wrap:wrap}
+.nx-asset-interactive:after{content:"OPEN CHART ↗"}
+@media(max-width:700px){
+ .nx-shell{width:calc(100% - 24px)}
+ .nx-topbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:11px 0}
+ .nx-brand{min-width:0}
+ .nx-nav{grid-column:1/-1;grid-row:2;display:flex;gap:20px;padding:5px 0 2px}
+ .nx-nav a{font-size:9px}
+ .nx-top-status{justify-self:end;max-width:48vw;font-size:7px;overflow:hidden;text-overflow:ellipsis}
+ .nx-top-status time{display:none}
+ .nx-hero{height:620px;min-height:620px}
+ .nx-reactor{left:50%!important;top:42%!important;width:min(76vw,330px)!important;height:min(76vw,330px)!important}
+ .nx-hero-title{left:18px;right:18px;bottom:22px;z-index:6}
+ .nx-hero-title h1{font-size:clamp(32px,8vw,42px)}
+ .nx-meta-bottom-left,.nx-meta-bottom-right{display:none}
+ .nx-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .nx-assets{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .nx-asset{min-height:160px;padding:12px 34px 12px 12px}
+ .nx-asset-top{align-items:flex-start;flex-direction:column;gap:4px}
+ .nx-asset-top small{text-align:left}
+ .nx-asset>strong{font-size:clamp(15px,4vw,19px)}
+ .nx-market-tools{align-items:stretch}
+ .nx-search{flex-basis:100%;min-width:0}
+ .nx-filter-tabs{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .nx-filter-tabs button{padding:9px 4px;font-size:7px}
+ .nx-update-label{width:100%;margin-left:0}
+ .nx-charts{grid-template-columns:1fr}
+ .nx-chart{height:210px}
+ .nx-detail-backdrop{padding:10px;place-items:center}
+ .nx-detail{width:100%;max-height:calc(100dvh - 20px);border:1px solid #8142a4;border-radius:12px;padding:16px 12px}
+ .nx-detail-head h2{font-size:23px}
+ .nx-detail-quote{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 9px;padding:15px 0}
+ .nx-detail-toolbar{align-items:flex-start;flex-direction:column;gap:9px}
+ .nx-detail-toolbar>div{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ .nx-detail-toolbar button{min-width:0;padding:8px 4px;font-size:8px}
+ .nx-detail-chart{height:clamp(280px,43svh,380px);min-height:260px;padding:4px}
+ .nx-detail-foot{font-size:7px;flex-wrap:wrap}
+ .nx-footer{flex-direction:column;line-height:1.7}
+}
+@media(max-width:380px){
+ .nx-shell{width:calc(100% - 18px)}
+ .nx-hero{height:590px;min-height:590px}
+ .nx-reactor{top:40%!important;width:74vw!important;height:74vw!important}
+ .nx-assets{grid-template-columns:1fr}
+ .nx-asset{min-height:145px}
+ .nx-detail-toolbar>div{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(hover:none){
+ .nx-asset:hover,.nx-metric:hover,.nx-chart:hover,.nx-terminal:hover{transform:none}
+}
+@media(prefers-reduced-motion:reduce){
+ .nx-shell:before{opacity:.12}
+ .nx-detail-chart canvas{animation:none}
+}
