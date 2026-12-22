@@ -422,3 +422,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role="button"]:focus-v
  .nx-core-sphere{opacity:.72}
  .nx-reactor > .nx-orbit{animation:none!important}
 }
+
+
+/* NEXUS 3.1 — reactor energy transfer into every live instrument */
+.nx-shell{position:relative;isolation:isolate}
+.nx-power-stream{position:absolute;left:0;top:0;width:100%;height:100%;z-index:8;display:block;pointer-events:none;mix-blend-mode:screen;overflow:visible}
+.nx-asset{position:relative;z-index:2;transition:border-color .28s ease,box-shadow .28s ease}
+.nx-asset:hover{border-color:#a65bd0;box-shadow:0 0 22px #a83de82b,inset 0 0 24px #a83de812}
+.nx-power-stream{opacity:.92}
+@media(max-width:700px){.nx-power-stream{opacity:.78}}
+@media(prefers-reduced-motion:reduce){.nx-power-stream{opacity:.45}}
