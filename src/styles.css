@@ -663,3 +663,34 @@ body:before{
 .nx-reactor > .nx-orbit-c{inset:8%!important;border-color:rgba(240,202,255,.8)!important}
 .nx-reactor > .nx-orbit-d{inset:-5%!important;border-color:rgba(181,113,231,.78)!important}
 .nx-reactor-center{display:flex!important;visibility:visible!important;opacity:1!important}
+
+/* NEXUS 3.5 — restore the dimensional reactor, not just flat rings */
+.nx-reactor{perspective:900px;transform-style:preserve-3d!important}
+.nx-reactor::before{
+  content:"";position:absolute;z-index:0;left:50%;top:50%;
+  width:37%;height:37%;border-radius:50%;transform:translate(-50%,-50%);
+  background:
+    radial-gradient(circle at 31% 25%,rgba(255,231,255,.95) 0 2%,rgba(226,174,255,.72) 7%,transparent 24%),
+    radial-gradient(circle at 38% 32%,#9d4bc9 0,#54206f 34%,#1b0928 66%,#08030d 100%);
+  border:1px solid rgba(229,177,255,.8);
+  box-shadow:inset -15px -12px 28px rgba(0,0,0,.82),inset 7px 5px 18px rgba(231,177,255,.28),0 0 28px rgba(186,93,255,.58),0 0 65px rgba(155,65,220,.25);
+  pointer-events:none;
+}
+.nx-reactor::after{
+  content:"";position:absolute;z-index:0;left:50%;top:50%;
+  width:57%;height:57%;border-radius:50%;transform:translate(-50%,-50%) rotateX(72deg) rotateZ(-22deg);
+  border:1px solid rgba(224,173,255,.45);
+  box-shadow:0 0 22px rgba(190,104,255,.22),inset 0 0 18px rgba(190,104,255,.12);
+  pointer-events:none;
+}
+.nx-reactor > .nx-orbit{
+  transform-style:preserve-3d!important;
+  backface-visibility:visible;
+  border-width:1.5px!important;
+  box-shadow:0 0 15px rgba(190,104,255,.4),inset 0 0 12px rgba(190,104,255,.12)!important;
+}
+.nx-reactor > .nx-orbit-a{transform:rotateX(68deg) rotateZ(-18deg)!important}
+.nx-reactor > .nx-orbit-b{transform:rotateY(66deg) rotateZ(22deg)!important}
+.nx-reactor > .nx-orbit-c{transform:rotateX(74deg) rotateZ(62deg)!important}
+.nx-reactor > .nx-orbit-d{transform:rotateY(72deg) rotateZ(-38deg)!important}
+.nx-reactor-center{z-index:5!important;background:radial-gradient(circle at 32% 25%,rgba(239,197,255,.22),rgba(36,12,52,.9) 58%,rgba(8,3,13,.96))!important;border:1px solid rgba(225,170,255,.65)!important;box-shadow:0 0 24px rgba(168,61,232,.65),inset -8px -7px 16px rgba(0,0,0,.65),inset 5px 4px 13px rgba(220,160,255,.25)!important}
