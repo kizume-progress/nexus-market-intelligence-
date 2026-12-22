@@ -694,3 +694,22 @@ body:before{
 .nx-reactor > .nx-orbit-c{transform:rotateX(74deg) rotateZ(62deg)!important}
 .nx-reactor > .nx-orbit-d{transform:rotateY(72deg) rotateZ(-38deg)!important}
 .nx-reactor-center{z-index:5!important;background:radial-gradient(circle at 32% 25%,rgba(239,197,255,.22),rgba(36,12,52,.9) 58%,rgba(8,3,13,.96))!important;border:1px solid rgba(225,170,255,.65)!important;box-shadow:0 0 24px rgba(168,61,232,.65),inset -8px -7px 16px rgba(0,0,0,.65),inset 5px 4px 13px rgba(220,160,255,.25)!important}
+
+
+/* NEXUS 3.6 — reference-inspired 3D particle globe and central energy ring */
+.nx-reactor{position:absolute;isolation:isolate;transform-style:preserve-3d;overflow:visible}
+.nx-core-network{
+  position:absolute;z-index:1;left:50%;top:50%;
+  width:82%;height:82%;transform:translate(-50%,-50%);
+  pointer-events:none;opacity:.98;filter:drop-shadow(0 0 9px rgba(177,91,255,.45));
+}
+.nx-reactor > .nx-orbit{z-index:3!important}
+.nx-reactor-center{z-index:5!important}
+.nx-reactor::before{z-index:2!important}
+.nx-reactor::after{z-index:2!important}
+@media(max-width:700px){
+  .nx-core-network{width:86%;height:86%;opacity:.9}
+}
+@media(prefers-reduced-motion:reduce){
+  .nx-core-network{opacity:.72}
+}
