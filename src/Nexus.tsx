@@ -37,6 +37,8 @@ function NexusHome() {
   const heroRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const coreCanvasRef = useRef<HTMLCanvasElement>(null);
+  const shellRef = useRef<HTMLElement>(null);
+  const powerCanvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const update = () => setClock("UTC " + new Date().toISOString().slice(11, 19));
     update();
@@ -460,6 +462,119 @@ function NexusHome() {
     };
   }, []);
 
+  // Continuous reactor-to-instrument energy streams. Coordinates are measured in the
+  // document shell so the effect remains attached to cards while scrolling.
+  useEffect(() => {
+    const canvas = powerCanvasRef.current;
+    const root = shellRef.current;
+    const ctx = canvas?.getContext("2d", { alpha: true });
+    if (!canvas || !root || !ctx) return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let raf = 0;
+    let visible = !document.hidden;
+    let width = 0;
+    let height = 0;
+    let lastFrame = 0;
+    const resize = () => {
+      width = root.clientWidth;
+      height = root.scrollHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.15);
+      canvas.width = Math.max(1, Math.round(width * dpr));
+      canvas.height = Math.max(1, Math.round(height * dpr));
+      canvas.style.height = height + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    const draw = (now = 0) => {
+      if (now - lastFrame < 32 && visible && !reducedMotion.matches) {
+        raf = window.requestAnimationFrame(draw);
+        return;
+      }
+      lastFrame = now;
+      ctx.clearRect(0, 0, width, height);
+      const rootRect = root.getBoundingClientRect();
+      const reactor = root.querySelector(".nx-reactor");
+      const reactorRect = reactor?.getBoundingClientRect();
+      const cards = Array.from(root.querySelectorAll<HTMLElement>(".nx-asset"));
+      if (reactorRect && cards.length) {
+        const sx = reactorRect.left + reactorRect.width / 2 - rootRect.left;
+        const sy = reactorRect.top + reactorRect.height / 2 - rootRect.top;
+        const time = now * 0.001;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        cards.forEach((card, cardIndex) => {
+          const rect = card.getBoundingClientRect();
+          const ex = rect.left + rect.width / 2 - rootRect.left;
+          const ey = rect.top + rect.height / 2 - rootRect.top;
+          const dx = ex - sx;
+          const dy = ey - sy;
+          const bend = Math.min(150, Math.abs(dx) * .16 + Math.abs(dy) * .08);
+          const cx = sx + dx * .52 + (cardIndex % 2 ? -bend : bend);
+          const cy = sy + dy * .48 - bend * .42;
+          const direction = card.dataset.direction;
+          const accent = direction === "up" ? "105,255,190" : direction === "down" ? "255,112,145" : "205,139,255";
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.quadraticCurveTo(cx, cy, ex, ey);
+          ctx.strokeStyle = "rgba(177,91,255,.12)";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          for (let p = 0; p < 7; p++) {
+            const phase = (time * (.105 + (p % 3) * .012) + p / 7 + cardIndex * .137) % 1;
+            const reverse = p % 3 === 0;
+            const t = reverse ? 1 - phase : phase;
+            const one = 1 - t;
+            const x = one * one * sx + 2 * one * t * cx + t * t * ex;
+            const y = one * one * sy + 2 * one * t * cy + t * t * ey;
+            const tailT = Math.max(0, t + (reverse ? .035 : -.035));
+            const tailOne = 1 - tailT;
+            const tx = tailOne * tailOne * sx + 2 * tailOne * tailT * cx + tailT * tailT * ex;
+            const ty = tailOne * tailOne * sy + 2 * tailOne * tailT * cy + tailT * tailT * ey;
+            const alpha = .28 + Math.sin(phase * Math.PI) * .62;
+            ctx.beginPath();
+            ctx.moveTo(tx, ty);
+            ctx.lineTo(x, y);
+            ctx.strokeStyle = "rgba(" + accent + "," + (alpha * .72) + ")";
+            ctx.lineWidth = p % 3 === 0 ? 1 : 1.45;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(x, y, p % 3 === 0 ? 1.15 : 1.8, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(" + accent + "," + alpha + ")";
+            ctx.fill();
+          }
+          const pulse = .5 + .5 * Math.sin(time * 2.4 + cardIndex * 1.7);
+          ctx.beginPath();
+          ctx.arc(ex, ey, 3 + pulse * 3, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(" + accent + "," + (.22 + pulse * .3) + ")";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+      if (visible && !reducedMotion.matches) raf = window.requestAnimationFrame(draw);
+    };
+    const restart = () => {
+      window.cancelAnimationFrame(raf);
+      if (visible) draw();
+      else ctx.clearRect(0, 0, width, height);
+    };
+    const observer = new ResizeObserver(() => { resize(); restart(); });
+    resize();
+    observer.observe(root);
+    document.addEventListener("visibilitychange", () => {});
+    const onVisibility = () => { visible = !document.hidden; restart(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    reducedMotion.addEventListener("change", restart);
+    window.addEventListener("resize", resize);
+    restart();
+    return () => {
+      window.cancelAnimationFrame(raf);
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+      reducedMotion.removeEventListener("change", restart);
+      window.removeEventListener("resize", resize);
+    };
+  }, []);
+
   const ticker = useMemo(() => [...assets.filter(asset => asset.live), ...assets.filter(asset => asset.live)], [assets]);
   const visibleAssets = useMemo(() => assets.filter((asset) => {
     const term = search.trim().toLowerCase();
@@ -479,7 +594,8 @@ function NexusHome() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   return (
-    <main className="nx-shell">
+    <main className="nx-shell" ref={shellRef}>
+      <canvas ref={powerCanvasRef} className="nx-power-stream" aria-hidden="true" />
       <header className="nx-topbar">
         <a className="nx-brand" href="#top" aria-label="NEXUS home"><span className="nx-mark">N</span><span><b>NEXUS</b><small>GLOBAL MARKET INTELLIGENCE</small></span></a>
         <nav className="nx-nav"><a href="#markets">Markets</a><a href="#network">Exchange network</a></nav>
@@ -502,7 +618,7 @@ function NexusHome() {
       <section id="markets" className="nx-section">
         <div className="nx-heading"><div><span>MARKET COVERAGE</span><h2>Live asset surveillance</h2></div><small>PUBLIC EXCHANGE DATA · READ ONLY</small></div>
         <div className="nx-market-tools"><label className="nx-search"><span>⌕</span><input id="nx-market-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search instruments or symbols…" aria-label="Search market instruments"/><kbd>/</kbd></label><div className="nx-filter-tabs" aria-label="Filter instruments">{(["ALL", "WATCHLIST", "CRYPTO"] as const).map((filter) => <button key={filter} className={marketFilter === filter ? "selected" : ""} onClick={() => setMarketFilter(filter)}>{filter}{filter === "WATCHLIST" ? ` · ${watchlist.length}` : ""}</button>)}</div><small className="nx-update-label">{lastUpdated}</small></div>
-        <div className="nx-assets">{visibleAssets.map((asset) => <article className="nx-asset nx-asset-interactive" key={asset.symbol} role="button" tabIndex={0} aria-label={`Open ${asset.name} chart`} onClick={() => setSelectedAsset(asset)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedAsset(asset); } }}><button className={`nx-watch-toggle ${watchlist.includes(asset.symbol) ? "active" : ""}`} aria-label={`${watchlist.includes(asset.symbol) ? "Remove from" : "Add to"} watchlist`} title="Toggle watchlist" onClick={(event) => { event.stopPropagation(); setWatchlist((current) => current.includes(asset.symbol) ? current.filter((symbol) => symbol !== asset.symbol) : [...current, asset.symbol]); }}>★</button><div className="nx-asset-top"><span>{asset.symbol}</span><small>{asset.name}</small></div><div className="nx-asset-spark"><MiniLine values={asset.history}/><small>1M PRICE TRACE</small></div>{asset.live ? <><strong key={asset.price} className={"nx-price-tick " + (asset.direction === "up" ? "tick-up" : asset.direction === "down" ? "tick-down" : "")}>{asset.prefix ?? ""}{format(asset.price)}</strong><div className={asset.change === undefined ? "nx-change" : asset.change < 0 ? "nx-change is-down" : "nx-change is-up"}>{asset.change === undefined ? "24H CHANGE —" : `${asset.change > 0 ? "+" : ""}${asset.change.toFixed(2)}%`} {asset.change === undefined ? "" : <span>{asset.change >= 0 ? "▲" : "▼"}</span>}<small>LIVE · STREAM</small></div></> : <div className="nx-awaiting">WAITING FOR LIVE QUOTE<small>QUOTE NOT YET RECEIVED</small></div>}</article>)}</div>
+        <div className="nx-assets">{visibleAssets.map((asset) => <article className="nx-asset nx-asset-interactive" data-direction={asset.direction ?? "neutral"} key={asset.symbol} role="button" tabIndex={0} aria-label={`Open ${asset.name} chart`} onClick={() => setSelectedAsset(asset)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedAsset(asset); } }}><button className={`nx-watch-toggle ${watchlist.includes(asset.symbol) ? "active" : ""}`} aria-label={`${watchlist.includes(asset.symbol) ? "Remove from" : "Add to"} watchlist`} title="Toggle watchlist" onClick={(event) => { event.stopPropagation(); setWatchlist((current) => current.includes(asset.symbol) ? current.filter((symbol) => symbol !== asset.symbol) : [...current, asset.symbol]); }}>★</button><div className="nx-asset-top"><span>{asset.symbol}</span><small>{asset.name}</small></div><div className="nx-asset-spark"><MiniLine values={asset.history}/><small>1M PRICE TRACE</small></div>{asset.live ? <><strong key={asset.price} className={"nx-price-tick " + (asset.direction === "up" ? "tick-up" : asset.direction === "down" ? "tick-down" : "")}>{asset.prefix ?? ""}{format(asset.price)}</strong><div className={asset.change === undefined ? "nx-change" : asset.change < 0 ? "nx-change is-down" : "nx-change is-up"}>{asset.change === undefined ? "24H CHANGE —" : `${asset.change > 0 ? "+" : ""}${asset.change.toFixed(2)}%`} {asset.change === undefined ? "" : <span>{asset.change >= 0 ? "▲" : "▼"}</span>}<small>LIVE · STREAM</small></div></> : <div className="nx-awaiting">WAITING FOR LIVE QUOTE<small>QUOTE NOT YET RECEIVED</small></div>}</article>)}</div>
         {visibleAssets.length === 0 && <div className="nx-empty">NO MATCHING INSTRUMENTS / CLEAR SEARCH OR CHANGE FILTER</div>}
         <p className="nx-disclosure">Prices and percentage changes appear only after a valid exchange tick is received. Coverage varies by provider. Unverified prices, simulated charts and trading signals are not displayed.</p>
       </section>
