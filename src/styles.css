@@ -219,3 +219,65 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role="button"]:focus-v
  .nx-reactor-center{inset:43%}
 }
 @media(prefers-reduced-motion:reduce){.nx-core-sphere{animation:none}}
+
+
+/* NEXUS 2.8 — deterministic hero geometry */
+.nx-hero{
+  position:relative;
+  display:block;
+  height: min(760px, calc(100svh - 130px));
+  min-height:620px;
+  overflow:hidden;
+  isolation:isolate;
+}
+.nx-reactor{
+  position:absolute !important;
+  left:50% !important;
+  top:50% !important;
+  width:min(46vw,460px) !important;
+  height:min(46vw,460px) !important;
+  margin:0 !important;
+  transform:translate(-50%,-50%) !important;
+  transform-origin:center center;
+  z-index:3;
+  pointer-events:none;
+}
+.nx-reactor > .nx-orbit{
+  position:absolute;
+  display:block;
+  border-radius:50%;
+  inset:4%;
+  pointer-events:none;
+}
+.nx-reactor > .nx-orbit.nx-orbit-b{inset:0}
+.nx-reactor > .nx-orbit.nx-orbit-c{inset:8%}
+.nx-reactor > .nx-orbit.nx-orbit-d{inset:-5%}
+.nx-core-sphere{position:absolute;inset:0;width:100%;height:100%;display:block}
+.nx-reactor-center{
+  position:absolute !important;
+  left:50% !important;top:50% !important;
+  width:28% !important;height:28% !important;
+  inset:auto !important;
+  transform:translate(-50%,-50%);
+  border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  text-align:center;overflow:hidden;
+}
+.nx-hero-title{z-index:5;pointer-events:none}
+.nx-hero-meta{z-index:5}
+@media(max-width:700px){
+  .nx-hero{height:640px;min-height:640px}
+  .nx-reactor{
+    left:50% !important;top:46% !important;
+    width:min(78vw,330px) !important;
+    height:min(78vw,330px) !important;
+  }
+  .nx-reactor-center{width:28% !important;height:28% !important}
+  .nx-hero-title{left:18px;right:18px;bottom:24px;z-index:6}
+  .nx-meta-bottom-left,.nx-meta-bottom-right{display:none}
+}
+@media(max-width:380px){
+  .nx-hero{height:610px;min-height:610px}
+  .nx-reactor{top:44% !important;width:76vw !important;height:76vw !important}
+  .nx-hero-title h1{font-size:34px}
+}
