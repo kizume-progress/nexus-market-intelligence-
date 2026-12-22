@@ -377,57 +377,86 @@ function NexusHome() {
   useEffect(() => {
     const canvas = coreCanvasRef.current;
     const host = canvas?.parentElement;
-    const ctx = canvas?.getContext("2d");
+    const ctx = canvas?.getContext("2d", { alpha: true });
     if (!canvas || !host || !ctx) return;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const points = Array.from({ length: 240 }, (_, i) => {
-      const y = 1 - (i / 239) * 2;
-      const radius = Math.sqrt(1 - y * y);
-      const theta = Math.PI * (3 - Math.sqrt(5)) * i;
-      return { x: Math.cos(theta) * radius, y, z: Math.sin(theta) * radius, size: .55 + ((i * 17) % 7) * .12 };
-    });
-    let angle = 0, raf = 0, visible = !document.hidden, width = 0, height = 0;
+    const compact = window.matchMedia("(max-width: 700px)");
+    const makeParticles = () => {
+      const count = compact.matches ? 260 : 520;
+      return Array.from({ length: count }, (_, i) => ({
+        u: (i / count) * Math.PI * 2,
+        v: (i * 2.399963) % (Math.PI * 2),
+        speed: .00012 + ((i * 13) % 9) * .000025,
+        size: .45 + ((i * 17) % 8) * .11,
+        phase: (i * 7.13) % (Math.PI * 2)
+      }));
+    };
+    let particles = makeParticles();
+    let angle = 0, raf = 0, visible = !document.hidden, width = 0, height = 0, lastFrame = 0;
     const resize = () => {
       const rect = host.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.15);
       width = rect.width; height = rect.height;
       canvas.width = Math.max(1, Math.round(width * dpr));
       canvas.height = Math.max(1, Math.round(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
-    const draw = () => {
-      ctx.clearRect(0, 0, width, height);
-      const radius = Math.min(width, height) * .405;
-      const cosine = Math.cos(angle), sine = Math.sin(angle);
-      for (const p of points) {
-        const x = p.x * cosine - p.z * sine;
-        const z = p.x * sine + p.z * cosine;
-        const perspective = 3.1 / (3.1 - z * .48);
-        const px = width / 2 + x * radius * perspective;
-        const py = height / 2 + p.y * radius * perspective;
-        const alpha = .28 + ((z + 1) / 2) * .7;
-        ctx.beginPath(); ctx.arc(px, py, p.size * perspective, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(221,170,255," + alpha.toFixed(2) + ")";
-        ctx.shadowBlur = 0;
-        ctx.shadowColor = "#b84cff";
-        ctx.fill();
+    const draw = (now = 0) => {
+      if (now - lastFrame < 32 && visible && !motion.matches) {
+        raf = window.requestAnimationFrame(draw);
+        return;
       }
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = "rgba(202,135,255,.5)";
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(width / 2, height / 2, radius * 1.035, 0, Math.PI * 2); ctx.stroke();
-      if (visible && !motion.matches) { angle += .0024; raf = window.requestAnimationFrame(draw); }
+      lastFrame = now;
+      ctx.clearRect(0, 0, width, height);
+      const scale = Math.min(width, height) * .39;
+      const cx = width / 2, cy = height / 2;
+      const tilt = .58, ca = Math.cos(angle), sa = Math.sin(angle);
+      const ct = Math.cos(tilt), st = Math.sin(tilt);
+      const projected: Array<{x:number;y:number;z:number;size:number;alpha:number}> = [];
+      for (const p of particles) {
+        const u = p.u + angle * (p.speed / .00012);
+        const v = p.v + angle * .24 + Math.sin(angle * 1.7 + p.phase) * .035;
+        const tube = .18 + .025 * Math.sin(angle * 1.2 + p.phase);
+        const ring = .72 + tube * Math.cos(v);
+        const x0 = ring * Math.cos(u), y0 = ring * Math.sin(u), z0 = tube * Math.sin(v);
+        const y1 = y0 * ct - z0 * st, z1 = y0 * st + z0 * ct;
+        const x = x0 * ca - z1 * sa, z = x0 * sa + z1 * ca;
+        const perspective = 1.55 / (1.55 - z * .34);
+        projected.push({ x: cx + x * scale * perspective, y: cy + y1 * scale * perspective, z, size: p.size * perspective, alpha: .2 + ((z + 1) / 2) * .68 });
+      }
+      projected.sort((a,b) => a.z-b.z);
+      ctx.lineWidth = .55;
+      for (let i = 0; i < projected.length; i += 3) {
+        const p = projected[i], q = projected[(i + 3) % projected.length];
+        if (Math.abs(p.z-q.z) < .22) {
+          ctx.strokeStyle = "rgba(190,112,255," + (Math.min(p.alpha,q.alpha)*.16).toFixed(3) + ")";
+          ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(q.x,q.y); ctx.stroke();
+        }
+      }
+      for (const p of projected) {
+        ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+        ctx.fillStyle = "rgba(225,174,255," + p.alpha.toFixed(2) + ")"; ctx.fill();
+      }
+      const glow = ctx.createRadialGradient(cx,cy,scale*.025,cx,cy,scale*.62);
+      glow.addColorStop(0,"rgba(173,73,255,.13)");
+      glow.addColorStop(.48,"rgba(116,39,180,.055)");
+      glow.addColorStop(1,"rgba(7,3,13,0)");
+      ctx.fillStyle = glow; ctx.fillRect(cx-scale*.7,cy-scale*.7,scale*1.4,scale*1.4);
+      if (visible && !motion.matches) { angle += .012; raf = window.requestAnimationFrame(draw); }
     };
-    const restart = () => { window.cancelAnimationFrame(raf); draw(); };
+    const restart = () => { window.cancelAnimationFrame(raf); if (visible) draw(); };
     const observer = new ResizeObserver(() => { resize(); restart(); });
     const onVisibility = () => { visible = !document.hidden; restart(); };
+    const onDensity = () => { particles = makeParticles(); restart(); };
     resize(); observer.observe(host); restart();
     document.addEventListener("visibilitychange", onVisibility);
     motion.addEventListener("change", restart);
+    compact.addEventListener("change", onDensity);
     return () => {
       window.cancelAnimationFrame(raf); observer.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
       motion.removeEventListener("change", restart);
+      compact.removeEventListener("change", onDensity);
     };
   }, []);
 
