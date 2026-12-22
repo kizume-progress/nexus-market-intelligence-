@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-type Asset = { symbol: string; name: string; price: number; change?: number; live: boolean; prefix?: string; direction?: "up" | "down" };
+type Asset = { symbol: string; name: string; price: number; change?: number; live: boolean; prefix?: string; direction?: "up" | "down"; history?: number[] };
 const initialAssets: Asset[] = [
   { symbol: "BTCUSDT", name: "BITCOIN", price: 0, live: false, prefix: "$" },
   { symbol: "ETHUSDT", name: "ETHEREUM", price: 0, live: false, prefix: "$" },
@@ -10,6 +10,19 @@ const initialAssets: Asset[] = [
 ];
 const format = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: value >= 1000 ? 2 : 4, minimumFractionDigits: 2 });
 
+
+function MiniLine({ values }: { values?: number[] }) {
+  if (!values || values.length < 2) return <div className="nx-mini-wait">COLLECTING PRICE HISTORY</div>;
+  const width = 220, height = 38, min = Math.min(...values), max = Math.max(...values);
+  const range = Math.max(max - min, Math.abs(max) * 0.00001, 0.000001);
+  const points = values.map((value, index) => {
+    const x = (index / (values.length - 1)) * width;
+    const y = height - 3 - ((value - min) / range) * (height - 6);
+    return x.toFixed(1) + "," + y.toFixed(1);
+  }).join(" ");
+  const rising = values[values.length - 1] >= values[0];
+  return <svg className={"nx-mini-line " + (rising ? "is-up" : "is-down")} viewBox="0 0 220 38" preserveAspectRatio="none" aria-label="Recent live price line"><polyline points={points}/></svg>;
+}
 
 function NexusHome() {
   const [assets, setAssets] = useState(initialAssets);
@@ -64,7 +77,8 @@ function NexusHome() {
       setAssets(current => current.map(asset => {
         if (asset.symbol !== symbol) return asset;
         const direction = asset.live ? (consensus > asset.price ? "up" : consensus < asset.price ? "down" : asset.direction) : asset.direction;
-        return { ...asset, price: consensus, direction, ...(change === undefined ? {} : { change }), live: true };
+        const history = [...(asset.history ?? []), consensus].slice(-60);
+        return { ...asset, price: consensus, direction, history, ...(change === undefined ? {} : { change }), live: true };
       }));
       latestTick.set(source, Date.now());
       setLastUpdated("LATEST TICK · " + new Date().toLocaleTimeString());
@@ -280,6 +294,20 @@ function NexusHome() {
     };
 
     providers.forEach(connect);
+    Promise.all(symbols.map(async symbol => {
+      try {
+        const response = await fetch("https://api.binance.com/api/v3/klines?symbol=" + symbol + "&interval=1m&limit=48", { cache: "no-store" });
+        if (!response.ok) return null;
+        const rows = await response.json() as Array<[number, string, string, string, string]>;
+        return { symbol, values: rows.map(row => Number(row[4])).filter(value => Number.isFinite(value) && value > 0) };
+      } catch { return null; }
+    })).then(results => {
+      if (!active) return;
+      setAssets(current => current.map(asset => {
+        const seed = results.find(result => result?.symbol === asset.symbol);
+        return seed?.values.length ? { ...asset, history: [...seed.values, ...(asset.history ?? [])].slice(-60) } : asset;
+      }));
+    });
     const visibility = () => {
       if (document.hidden) {
         sockets.forEach(ws => ws?.close());
@@ -445,7 +473,7 @@ function NexusHome() {
       <section id="markets" className="nx-section">
         <div className="nx-heading"><div><span>MARKET COVERAGE</span><h2>Live asset surveillance</h2></div><small>PUBLIC EXCHANGE DATA · READ ONLY</small></div>
         <div className="nx-market-tools"><label className="nx-search"><span>⌕</span><input id="nx-market-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search instruments or symbols…" aria-label="Search market instruments"/><kbd>/</kbd></label><div className="nx-filter-tabs" aria-label="Filter instruments">{(["ALL", "WATCHLIST", "CRYPTO"] as const).map((filter) => <button key={filter} className={marketFilter === filter ? "selected" : ""} onClick={() => setMarketFilter(filter)}>{filter}{filter === "WATCHLIST" ? ` · ${watchlist.length}` : ""}</button>)}</div><small className="nx-update-label">{lastUpdated}</small></div>
-        <div className="nx-assets">{visibleAssets.map((asset) => <article className="nx-asset nx-asset-interactive" key={asset.symbol} role="button" tabIndex={0} aria-label={`Open ${asset.name} chart`} onClick={() => setSelectedAsset(asset)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedAsset(asset); } }}><button className={`nx-watch-toggle ${watchlist.includes(asset.symbol) ? "active" : ""}`} aria-label={`${watchlist.includes(asset.symbol) ? "Remove from" : "Add to"} watchlist`} title="Toggle watchlist" onClick={(event) => { event.stopPropagation(); setWatchlist((current) => current.includes(asset.symbol) ? current.filter((symbol) => symbol !== asset.symbol) : [...current, asset.symbol]); }}>★</button><div className="nx-asset-top"><span>{asset.symbol}</span><small>{asset.name}</small></div>{asset.live ? <><strong key={asset.price} className={"nx-price-tick " + (asset.direction === "up" ? "tick-up" : asset.direction === "down" ? "tick-down" : "")}>{asset.prefix ?? ""}{format(asset.price)}</strong><div className={asset.change === undefined ? "nx-change" : asset.change < 0 ? "nx-change is-down" : "nx-change is-up"}>{asset.change === undefined ? "24H CHANGE —" : `${asset.change > 0 ? "+" : ""}${asset.change.toFixed(2)}%`} {asset.change === undefined ? "" : <span>{asset.change >= 0 ? "▲" : "▼"}</span>}<small>LIVE · STREAM</small></div></> : <div className="nx-awaiting">WAITING FOR LIVE QUOTE<small>QUOTE NOT YET RECEIVED</small></div>}</article>)}</div>
+        <div className="nx-assets">{visibleAssets.map((asset) => <article className="nx-asset nx-asset-interactive" key={asset.symbol} role="button" tabIndex={0} aria-label={`Open ${asset.name} chart`} onClick={() => setSelectedAsset(asset)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedAsset(asset); } }}><button className={`nx-watch-toggle ${watchlist.includes(asset.symbol) ? "active" : ""}`} aria-label={`${watchlist.includes(asset.symbol) ? "Remove from" : "Add to"} watchlist`} title="Toggle watchlist" onClick={(event) => { event.stopPropagation(); setWatchlist((current) => current.includes(asset.symbol) ? current.filter((symbol) => symbol !== asset.symbol) : [...current, asset.symbol]); }}>★</button><div className="nx-asset-top"><span>{asset.symbol}</span><small>{asset.name}</small></div><div className="nx-asset-spark"><MiniLine values={asset.history}/><small>1M PRICE TRACE</small></div>{asset.live ? <><strong key={asset.price} className={"nx-price-tick " + (asset.direction === "up" ? "tick-up" : asset.direction === "down" ? "tick-down" : "")}>{asset.prefix ?? ""}{format(asset.price)}</strong><div className={asset.change === undefined ? "nx-change" : asset.change < 0 ? "nx-change is-down" : "nx-change is-up"}>{asset.change === undefined ? "24H CHANGE —" : `${asset.change > 0 ? "+" : ""}${asset.change.toFixed(2)}%`} {asset.change === undefined ? "" : <span>{asset.change >= 0 ? "▲" : "▼"}</span>}<small>LIVE · STREAM</small></div></> : <div className="nx-awaiting">WAITING FOR LIVE QUOTE<small>QUOTE NOT YET RECEIVED</small></div>}</article>)}</div>
         {visibleAssets.length === 0 && <div className="nx-empty">NO MATCHING INSTRUMENTS / CLEAR SEARCH OR CHANGE FILTER</div>}
         <p className="nx-disclosure">Prices and percentage changes appear only after a valid exchange tick is received. Coverage varies by provider. Unverified prices, simulated charts and trading signals are not displayed.</p>
       </section>
@@ -463,12 +491,13 @@ function NexusHome() {
 function InstrumentDetail({ asset, feed, onClose }: { asset: Asset; feed: "live"; onClose: () => void }) {
   const [timeframe, setTimeframe] = useState("5m");
   const [candles, setCandles] = useState<Array<{ open: number; high: number; low: number; close: number; time: number }>>([]);
-  const [status, setStatus] = useState("ILLUSTRATIVE CANDLE DATA");
+  const [status, setStatus] = useState("CONNECTING TO LIVE CANDLES");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const crypto = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT"].includes(asset.symbol);
   useEffect(() => {
     let active = true;
-    const intervals: Record<string, string> = { "1m": "1m", "5m": "5m", "15m": "15m", "1h": "1h", "4h": "4h", "1d": "1d" };
+    let socket: WebSocket | null = null;
+    const intervals: Record<string, string> = { "1m": "1m", "5m": "5m", "15m": "15m", "1h": "1h", "4h": "4h", "1d": "1d", "1w": "1w" };
     const load = async () => {
       if (crypto) {
         try {
@@ -477,13 +506,31 @@ function InstrumentDetail({ asset, feed, onClose }: { asset: Asset; feed: "live"
           const rows = await response.json() as Array<[number, string, string, string, string]>;
           if (!active) return;
           setCandles(rows.map((row) => ({ time: row[0], open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]) })));
-          setStatus("BINANCE SPOT · LIVE CANDLES");
+          setStatus("BINANCE SPOT · " + timeframe.toUpperCase() + " LIVE");
+          socket = new WebSocket("wss://stream.binance.com:9443/ws/" + asset.symbol.toLowerCase() + "@kline_" + intervals[timeframe]);
+          socket.onmessage = event => {
+            if (!active) return;
+            try {
+              const packet = JSON.parse(String(event.data));
+              const k = packet?.k;
+              if (!k) return;
+              const next = { time: Number(k.t), open: Number(k.o), high: Number(k.h), low: Number(k.l), close: Number(k.c) };
+              if (![next.open,next.high,next.low,next.close].every(Number.isFinite)) return;
+              setCandles(current => {
+                const index = current.findIndex(candle => candle.time === next.time);
+                if (index >= 0) return current.map((candle, i) => i === index ? next : candle);
+                return [...current, next].slice(-72);
+              });
+            } catch { /* Ignore malformed candle packets. */ }
+          };
+          socket.onopen = () => { if (active) setStatus("LIVE SOCKET · " + timeframe.toUpperCase() + " CANDLES"); };
+          socket.onerror = () => { if (active) setStatus("LIVE RESTORE PENDING · " + timeframe.toUpperCase()); };
           return;
         } catch { if (active) { setStatus("LIVE CANDLES UNAVAILABLE"); setCandles([]); } }
       } else if (active) { setStatus("LIVE CANDLES UNAVAILABLE"); setCandles([]); }
     };
     void load();
-    return () => { active = false; };
+    return () => { active = false; socket?.close(); };
   }, [asset, feed, timeframe, crypto]);
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -505,7 +552,7 @@ function InstrumentDetail({ asset, feed, onClose }: { asset: Asset; feed: "live"
       const step = cw / candles.length, body = Math.max(2, Math.min(9, step * .62));
       candles.forEach((c, i) => {
         const x = pad.left + i * step + step / 2, up = c.close >= c.open;
-        ctx.strokeStyle = up ? "violet" : "mediumorchid"; ctx.fillStyle = up ? "violet" : "mediumorchid";
+        ctx.strokeStyle = up ? "#4ade80" : "#fb7185"; ctx.fillStyle = up ? "#4ade80" : "#fb7185";
         ctx.beginPath(); ctx.moveTo(x, y(c.high)); ctx.lineTo(x, y(c.low)); ctx.stroke();
         const top = y(Math.max(c.open, c.close)), bottom = y(Math.min(c.open, c.close));
         ctx.fillRect(x - body / 2, top, body, Math.max(1.5, bottom - top));
@@ -523,9 +570,9 @@ function InstrumentDetail({ asset, feed, onClose }: { asset: Asset; feed: "live"
     <section className="nx-detail" role="dialog" aria-modal="true" aria-label={`${asset.name} instrument chart`}>
       <header className="nx-detail-head"><div><span>INSTRUMENT TERMINAL / 01</span><h2>{asset.symbol}<small> / {asset.name}</small></h2></div><button className="nx-detail-close" onClick={onClose} aria-label="Close instrument chart">×</button></header>
       <div className="nx-detail-quote"><div><span>LAST PRICE</span><strong>{last ? `${asset.prefix ?? ""}${format(last.close)}` : "—"}</strong></div><div><span>24H CHANGE</span><strong className={asset.change === undefined ? "" : asset.change < 0 ? "is-down" : "is-up"}>{asset.change === undefined ? "—" : `${asset.change > 0 ? "+" : ""}${asset.change.toFixed(2)}%`}</strong></div><div><span>SESSION HIGH</span><strong>{last ? format(last.high) : "—"}</strong></div><div><span>SESSION LOW</span><strong>{last ? format(last.low) : "—"}</strong></div></div>
-      <div className="nx-detail-toolbar"><span>{status}</span><div>{["1m", "5m", "15m", "1h", "4h", "1d"].map((t) => <button key={t} className={timeframe === t ? "selected" : ""} onClick={() => setTimeframe(t)}>{t}</button>)}</div></div>
+      <div className="nx-detail-toolbar"><span>{status}</span><div>{["1m", "5m", "15m", "1h", "4h", "1d", "1w"].map((t) => <button key={t} className={timeframe === t ? "selected" : ""} onClick={() => setTimeframe(t)}>{t}</button>)}</div></div>
       <div className="nx-detail-chart">{candles.length ? <canvas key={timeframe} ref={canvasRef}/> : <div className="nx-chart-empty">LIVE CANDLE DATA UNAVAILABLE</div>}</div>
-      <div className="nx-detail-foot"><span>OHLC · CANDLESTICK VIEW</span><span>{crypto ? "PUBLIC EXCHANGE DATA" : "LIVE DATA UNAVAILABLE"}</span></div>
+      <div className="nx-detail-foot"><span>OHLC · LIVE CANDLESTREAM</span><span>{crypto ? "PUBLIC EXCHANGE DATA" : "LIVE DATA UNAVAILABLE"}</span></div>
       <p className="nx-detail-note">Candles are loaded from a public exchange endpoint. No orders can be placed from this interface.</p>
     </section>
   </div>;
