@@ -67,7 +67,7 @@ function NexusHome() {
         return { ...asset, price: consensus, direction, ...(change === undefined ? {} : { change }), live: true };
       }));
       latestTick.set(source, Date.now());
-      setLastUpdated("11-EXCHANGE CONSENSUS · " + new Date().toLocaleTimeString());
+      setLastUpdated("LATEST TICK · " + new Date().toLocaleTimeString());
     };
 
     type Provider = { name: string; url: string; onOpen?: (ws: WebSocket) => void; keepAliveMs?: number; keepAlive?: (ws: WebSocket) => void; parse: (raw: any) => void };
@@ -525,7 +525,7 @@ function InstrumentDetail({ asset, feed, onClose }: { asset: Asset; feed: "live"
       <div className="nx-detail-quote"><div><span>LAST PRICE</span><strong>{last ? `${asset.prefix ?? ""}${format(last.close)}` : "—"}</strong></div><div><span>24H CHANGE</span><strong className={asset.change === undefined ? "" : asset.change < 0 ? "is-down" : "is-up"}>{asset.change === undefined ? "—" : `${asset.change > 0 ? "+" : ""}${asset.change.toFixed(2)}%`}</strong></div><div><span>SESSION HIGH</span><strong>{last ? format(last.high) : "—"}</strong></div><div><span>SESSION LOW</span><strong>{last ? format(last.low) : "—"}</strong></div></div>
       <div className="nx-detail-toolbar"><span>{status}</span><div>{["1m", "5m", "15m", "1h", "4h", "1d"].map((t) => <button key={t} className={timeframe === t ? "selected" : ""} onClick={() => setTimeframe(t)}>{t}</button>)}</div></div>
       <div className="nx-detail-chart">{candles.length ? <canvas key={timeframe} ref={canvasRef}/> : <div className="nx-chart-empty">LIVE CANDLE DATA UNAVAILABLE</div>}</div>
-      <div className="nx-detail-foot"><span>OHLC · CANDLESTICK VIEW</span><span>{crypto && feed === "live" ? "PUBLIC EXCHANGE DATA" : "SIMULATED DATA · NOT A QUOTE"}</span></div>
+      <div className="nx-detail-foot"><span>OHLC · CANDLESTICK VIEW</span><span>{crypto ? "PUBLIC EXCHANGE DATA" : "LIVE DATA UNAVAILABLE"}</span></div>
       <p className="nx-detail-note">Chart view is for interface testing and market visualization only. No orders can be placed and this is not investment advice.</p>
     </section>
   </div>;
