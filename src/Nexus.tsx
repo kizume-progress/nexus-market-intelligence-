@@ -434,11 +434,11 @@ function NexusHome() {
         <div className="nx-hero-shade" />
         <canvas ref={canvasRef} className="nx-particles" aria-hidden="true" />
         <div className="nx-cross nx-cross-h" /><div className="nx-cross nx-cross-v" />
-        <div className="nx-hero-meta nx-meta-left">CORE VECTOR<br/><b>X +0.742 / Y -0.184</b><br/>FIELD DENSITY <b>084.2%</b></div>
-        <div className="nx-hero-meta nx-meta-right">ORBITAL MODE<br/><b>ACTIVE / 360°</b><br/>EXCHANGES <b>11 TARGET</b></div>
+        <div className="nx-hero-meta nx-meta-left">DATA ROUTING<br/><b>PUBLIC WEBSOCKETS</b><br/>MODE <b>READ ONLY</b></div>
+        <div className="nx-hero-meta nx-meta-right">EXCHANGE NETWORK<br/><b>11 ENDPOINTS</b><br/>STATUS <b>LIVE MONITOR</b></div>
         <div className="nx-reactor" aria-label="Animated circular market core"><canvas ref={coreCanvasRef} className="nx-core-sphere" aria-hidden="true"/><div className="nx-orbit nx-orbit-a"/><div className="nx-orbit nx-orbit-b"/><div className="nx-orbit nx-orbit-c"/><div className="nx-orbit nx-orbit-d"/><div className="nx-reactor-center"><span>GLOBAL INDEX</span><strong>∞</strong><span>MARKET CORE</span><small>SYNC <b>NETWORK</b></small></div></div>
-        <div className="nx-hero-meta nx-meta-bottom-left">PARTICLE FIELD / <b>ACTIVE</b><br/>RENDER MODE <b>ADAPTIVE</b></div>
-        <div className="nx-hero-meta nx-meta-bottom-right">CORE STATUS<br/><b>STABLE / NOMINAL</b><br/>TELEMETRY <b>LIVE FEED</b></div>
+        <div className="nx-hero-meta nx-meta-bottom-left">MARKET STREAM / <b>EVENT DRIVEN</b><br/>SOURCE <b>PUBLIC DATA</b></div>
+        <div className="nx-hero-meta nx-meta-bottom-right">DATA INTEGRITY<br/><b>FRESH QUOTES</b><br/>EXECUTION <b>DISABLED</b></div>
         <div className="nx-hero-title"><span>THE MARKET, IN MOTION.</span><h1>See the signal<br/>inside the noise.</h1><p>A monochrome command view of global markets, momentum and flow.</p></div>
       </section>
       <section className="nx-metrics" aria-label="Live market coverage"><Metric label="EXCHANGE SOCKETS" value={feedState.includes("/11") ? feedState.split("·").pop()?.trim() ?? "0 / 11" : "0 / 11"} foot="CONNECTION STATUS"/><Metric label="LIVE INSTRUMENTS" value={`${assets.filter(a => a.live).length} / ${assets.length}`} foot="RECEIVING MARKET TICKS"/><Metric label="LAST MARKET UPDATE" value={lastUpdated.startsWith("LATEST TICK") ? lastUpdated.replace("LATEST TICK · ", "") : "WAITING"} foot="EXCHANGE TIMESTAMP"/><Metric label="DATA MODE" value="LIVE ONLY" foot="NO SYNTHETIC QUOTES"/></section>
@@ -526,13 +526,12 @@ function InstrumentDetail({ asset, feed, onClose }: { asset: Asset; feed: "live"
       <div className="nx-detail-toolbar"><span>{status}</span><div>{["1m", "5m", "15m", "1h", "4h", "1d"].map((t) => <button key={t} className={timeframe === t ? "selected" : ""} onClick={() => setTimeframe(t)}>{t}</button>)}</div></div>
       <div className="nx-detail-chart">{candles.length ? <canvas key={timeframe} ref={canvasRef}/> : <div className="nx-chart-empty">LIVE CANDLE DATA UNAVAILABLE</div>}</div>
       <div className="nx-detail-foot"><span>OHLC · CANDLESTICK VIEW</span><span>{crypto ? "PUBLIC EXCHANGE DATA" : "LIVE DATA UNAVAILABLE"}</span></div>
-      <p className="nx-detail-note">Chart view is for interface testing and market visualization only. No orders can be placed and this is not investment advice.</p>
+      <p className="nx-detail-note">Candles are loaded from a public exchange endpoint. No orders can be placed from this interface.</p>
     </section>
   </div>;
 }
 
 function Metric({ label, value, foot }: { label: string; value: string; foot: string }) { return <div className="nx-metric"><span>{label}</span><strong>{value}</strong><small>{foot}</small></div>; }
-function ChartPanel({ title, subtitle, canvasRef }: { title: string; subtitle: string; canvasRef: (el: HTMLCanvasElement | null) => void }) { return <div className="nx-chart"><div className="nx-panel-head">{title}<span>{subtitle}</span></div><canvas ref={canvasRef}/></div>; }
 
 
 export default function NexusApp() { return <NexusHome />; }
