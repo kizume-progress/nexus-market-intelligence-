@@ -560,7 +560,6 @@ function NexusHome() {
     const observer = new ResizeObserver(() => { resize(); restart(); });
     resize();
     observer.observe(root);
-    document.addEventListener("visibilitychange", () => {});
     const onVisibility = () => { visible = !document.hidden; restart(); };
     document.addEventListener("visibilitychange", onVisibility);
     reducedMotion.addEventListener("change", restart);
