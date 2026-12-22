@@ -46,31 +46,78 @@ function NexusHome() {
       return;
     }
     let active = true;
-    const controller = new AbortController();
-    const load = async () => {
-      setFeedState("CONNECTING · BINANCE");
+    let socket: WebSocket | null = null;
+    let retryTimer = 0;
+    let retryDelay = 1000;
+    const streams = ["btcusdt","ethusdt","bnbusdt","solusdt","xrpusdt"].map((symbol) => symbol + "@ticker").join("/");
+    const connect = () => {
+      if (!active || document.hidden) return;
+      setFeedState("CONNECTING · BINANCE STREAM");
       try {
-        const symbols = encodeURIComponent(JSON.stringify(["BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT"]));
-        const response = await fetch("https://api.binance.com/api/v3/ticker/24hr?symbols=" + symbols, { cache: "no-store", signal: controller.signal });
-        if (!response.ok) throw new Error("Exchange returned " + response.status);
-        const rows = await response.json() as Array<{symbol:string;lastPrice:string;priceChangePercent:string}>;
-        if (!active || !Array.isArray(rows)) return;
-        setAssets((current) => current.map((asset) => {
-          const row = rows.find((item) => item.symbol === asset.symbol);
-          return row ? { ...asset, price: Number(row.lastPrice), change: Number(row.priceChangePercent) } : asset;
-        }));
-        setFeedState("LIVE · BINANCE SPOT");
-        setLastUpdated("LIVE DATA · " + new Date().toLocaleTimeString());
-      } catch (error) {
-        if (active && !(error instanceof DOMException && error.name === "AbortError")) {
-          setFeedState("LIVE FEED · OFFLINE");
-          setLastUpdated("CONNECTION FAILED · CHECK NETWORK");
+        socket = new WebSocket("wss://stream.binance.com:9443/stream?streams=" + streams);
+      } catch {
+        scheduleReconnect();
+        return;
+      }
+      socket.onopen = () => {
+        if (!active) return;
+        retryDelay = 1000;
+        setFeedState("LIVE · BINANCE STREAM");
+      };
+      socket.onmessage = (event) => {
+        if (!active) return;
+        try {
+          const packet = JSON.parse(String(event.data)) as { data?: { s?: string; c?: string; P?: string } };
+          const row = packet.data;
+          if (!row?.s || !row.c || !row.P) return;
+          const price = Number(row.c);
+          const change = Number(row.P);
+          if (!Number.isFinite(price) || !Number.isFinite(change)) return;
+          setAssets((current) => current.map((asset) =>
+            asset.symbol === row.s ? { ...asset, price, change, live: true } : asset
+          ));
+          setLastUpdated("STREAM TICK · " + new Date().toLocaleTimeString());
+        } catch {
+          setFeedState("LIVE STREAM · INVALID PACKET");
         }
+      };
+      socket.onerror = () => {
+        if (active) setFeedState("LIVE STREAM · RECONNECTING");
+        socket?.close();
+      };
+      socket.onclose = () => {
+        if (active) scheduleReconnect();
+      };
+    };
+    const scheduleReconnect = () => {
+      if (!active || document.hidden) return;
+      window.clearTimeout(retryTimer);
+      setFeedState("LIVE STREAM · RECONNECTING");
+      retryTimer = window.setTimeout(connect, retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 30000);
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        window.clearTimeout(retryTimer);
+        socket?.close();
+      } else if (!socket || socket.readyState === WebSocket.CLOSED) {
+        retryDelay = 1000;
+        connect();
       }
     };
-    void load();
-    const id = window.setInterval(load, 30000);
-    return () => { active = false; controller.abort(); window.clearInterval(id); };
+    document.addEventListener("visibilitychange", onVisibility);
+    connect();
+    return () => {
+      active = false;
+      window.clearTimeout(retryTimer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (socket) {
+        socket.onclose = null;
+        socket.onerror = null;
+        socket.onmessage = null;
+        socket.close();
+      }
+    };
   }, [feed]);
 
   useEffect(() => {
@@ -262,9 +309,9 @@ function NexusHome() {
       <section id="markets" className="nx-section">
         <div className="nx-heading"><div><span>MARKET COVERAGE</span><h2>Asset surveillance</h2></div><div className="nx-feed-controls"><button className={feed === "demo" ? "selected" : ""} onClick={() => { setFeed("demo"); setFeedState("DEMO DATA · LOCAL"); setLastUpdated("DEMO VALUES · NOT LIVE"); }}>DEMO FEED</button><button className={feed === "live" ? "selected" : ""} onClick={() => setFeed("live")}>BINANCE LIVE</button></div></div>
         <div className="nx-market-tools"><label className="nx-search"><span>⌕</span><input id="nx-market-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search instruments or symbols…" aria-label="Search market instruments"/><kbd>/</kbd></label><div className="nx-filter-tabs" aria-label="Filter instruments">{(["ALL", "WATCHLIST", "CRYPTO", "TRADITIONAL"] as const).map((filter) => <button key={filter} className={marketFilter === filter ? "selected" : ""} onClick={() => setMarketFilter(filter)}>{filter}{filter === "WATCHLIST" ? ` · ${watchlist.length}` : ""}</button>)}</div><small className="nx-update-label">{lastUpdated}</small></div>
-        <div className="nx-assets">{visibleAssets.map((asset) => <article className="nx-asset nx-asset-interactive" key={asset.symbol} role="button" tabIndex={0} aria-label={`Open ${asset.name} chart`} onClick={() => setSelectedAsset(asset)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedAsset(asset); } }}><button className={`nx-watch-toggle ${watchlist.includes(asset.symbol) ? "active" : ""}`} aria-label={`${watchlist.includes(asset.symbol) ? "Remove from" : "Add to"} watchlist`} title="Toggle watchlist" onClick={(event) => { event.stopPropagation(); setWatchlist((current) => current.includes(asset.symbol) ? current.filter((symbol) => symbol !== asset.symbol) : [...current, asset.symbol]); }}>★</button><div className="nx-asset-top"><span>{asset.symbol}</span><small>{asset.name}</small></div><strong>{asset.prefix ?? ""}{format(asset.price)}</strong><div className={asset.change < 0 ? "nx-change is-down" : "nx-change is-up"}>{asset.change > 0 ? "+" : ""}{asset.change.toFixed(2)}% <span>{asset.change >= 0 ? "▲" : "▼"}</span><small>{asset.live && feed === "live" ? "LIVE" : "REFERENCE"}</small></div><Sparkline seed={asset.symbol.length + asset.price % 9}/></article>)}</div>
+        <div className="nx-assets">{visibleAssets.map((asset) => <article className="nx-asset nx-asset-interactive" key={asset.symbol} role="button" tabIndex={0} aria-label={`Open ${asset.name} chart`} onClick={() => setSelectedAsset(asset)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedAsset(asset); } }}><button className={`nx-watch-toggle ${watchlist.includes(asset.symbol) ? "active" : ""}`} aria-label={`${watchlist.includes(asset.symbol) ? "Remove from" : "Add to"} watchlist`} title="Toggle watchlist" onClick={(event) => { event.stopPropagation(); setWatchlist((current) => current.includes(asset.symbol) ? current.filter((symbol) => symbol !== asset.symbol) : [...current, asset.symbol]); }}>★</button><div className="nx-asset-top"><span>{asset.symbol}</span><small>{asset.name}</small></div><strong>{asset.prefix ?? ""}{format(asset.price)}</strong><div className={asset.change < 0 ? "nx-change is-down" : "nx-change is-up"}>{asset.change > 0 ? "+" : ""}{asset.change.toFixed(2)}% <span>{asset.change >= 0 ? "▲" : "▼"}</span><small>{asset.live && feed === "live" ? "LIVE · STREAM" : "REFERENCE"}</small></div><Sparkline seed={asset.symbol.length + asset.price % 9}/></article>)}</div>
         {visibleAssets.length === 0 && <div className="nx-empty">NO MATCHING INSTRUMENTS / CLEAR SEARCH OR CHANGE FILTER</div>}
-        <p className="nx-disclosure">Live mode requests public Binance spot ticker data for BTC, ETH, BNB, SOL and XRP. NVIDIA, NASDAQ 100 and Gold remain clearly marked reference values. Demo mode uses sample values. No account connection or trading is performed.</p>
+        <p className="nx-disclosure">Live mode streams public Binance spot ticker updates for BTC, ETH, BNB, SOL and XRP over WebSocket. NVIDIA, NASDAQ 100 and Gold are reference values until a licensed market-data provider is configured. Updates arrive whenever the exchange publishes a tick; they are not guaranteed to arrive exactly once per second. No account connection or trading is performed.</p>
       </section>
       <section id="analytics" className="nx-section">
         <div className="nx-heading"><div><span>MARKET STRUCTURE</span><h2>Multi-channel analytics</h2></div><small>WINDOW / 100 SAMPLES</small></div>
