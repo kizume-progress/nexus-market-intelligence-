@@ -78,7 +78,7 @@ function NexusHome() {
         ? { ...asset, price: consensus, ...(change === undefined ? {} : { change }), live: true }
         : asset));
       latestTick.set(source, Date.now());
-      setLastUpdated("5-EXCHANGE CONSENSUS · " + new Date().toLocaleTimeString());
+      setLastUpdated("9-EXCHANGE CONSENSUS · " + new Date().toLocaleTimeString());
     };
 
     type Provider = { name: string; url: string; onOpen?: (ws: WebSocket) => void; parse: (raw: any) => void };
@@ -145,6 +145,68 @@ function NexusHome() {
             publish("BYBIT", t.symbol, t.lastPrice, change);
           }
         }
+      },
+      {
+        name: "GATE.IO",
+        url: "wss://api.gateio.ws/ws/v4/",
+        onOpen: (ws: WebSocket) => ws.send(JSON.stringify({
+          time: Math.floor(Date.now() / 1000), channel: "spot.tickers", event: "subscribe",
+          payload: symbols.map(s => s.replace("USDT", "_USDT"))
+        })),
+        parse: (raw: any) => {
+          const t = raw?.result;
+          if (raw?.channel === "spot.tickers" && raw?.event === "update" && t?.currency_pair && t?.last) {
+            const symbol = String(t.currency_pair).replace("_", "");
+            publish("GATE.IO", symbol, t.last, t.change_percentage);
+          }
+        }
+      },
+      {
+        name: "BITGET",
+        url: "wss://ws.bitget.com/v2/ws/public",
+        onOpen: (ws: WebSocket) => ws.send(JSON.stringify({
+          op: "subscribe",
+          args: symbols.map(instId => ({ instType: "SPOT", channel: "ticker", instId }))
+        })),
+        parse: (raw: any) => {
+          if (raw?.arg?.channel !== "ticker") return;
+          for (const t of raw?.data ?? []) {
+            const change = Number(t.open24h) > 0 ? (Number(t.lastPr) / Number(t.open24h) - 1) * 100 : undefined;
+            publish("BITGET", t.instId, t.lastPr, change);
+          }
+        }
+      },
+      {
+        name: "MEXC",
+        url: "wss://wbs-api.mexc.com/ws",
+        onOpen: (ws: WebSocket) => ws.send(JSON.stringify({
+          method: "SUBSCRIPTION",
+          params: symbols.map(s => "spot@public.aggre.deals.v3.api.pb@100ms@" + s)
+        })),
+        parse: (raw: any) => {
+          const deals = raw?.publicAggreDeals?.deals ?? raw?.data?.dealsList ?? [];
+          const symbol = String(raw?.symbol ?? raw?.s ?? "");
+          if (symbol && Array.isArray(deals) && deals.length) {
+            publish("MEXC", symbol, deals[deals.length - 1]?.price);
+          }
+        }
+      },
+      {
+        name: "BITFINEX",
+        url: "wss://api-pub.bitfinex.com/ws/2",
+        onOpen: (ws: WebSocket) => {
+          for (const pair of ["BTCUSD", "ETHUSD", "SOLUSD", "XRPUSD"]) {
+            ws.send(JSON.stringify({ event: "subscribe", channel: "ticker", symbol: "t" + pair }));
+          }
+        },
+        parse: (raw: any) => {
+          if (!Array.isArray(raw) || !Array.isArray(raw[1]) || raw[1].length < 10) return;
+          const pair = String(raw[1][0] ?? "");
+          const symbol = pair.replace("USD", "USDT");
+          const last = Number(raw[1][6]);
+          const change = Number(raw[1][5]) * 100;
+          if (symbol && Number.isFinite(last)) publish("BITFINEX", symbol, last, change);
+        }
       }
     ];
 
@@ -158,7 +220,7 @@ function NexusHome() {
           opened.add(provider.name);
           retryDelays[index] = 1000;
           provider.onOpen?.(ws);
-          setFeedState("LIVE · " + opened.size + "/5 EXCHANGES CONNECTED");
+          setFeedState("LIVE · " + opened.size + "/9 EXCHANGES CONNECTED");
         };
         ws.onmessage = event => {
           if (!active) return;
@@ -168,7 +230,7 @@ function NexusHome() {
         ws.onclose = () => {
           opened.delete(provider.name);
           if (active) {
-            setFeedState("MULTI-SOURCE · " + opened.size + "/5 CONNECTED · RECONNECTING");
+            setFeedState("MULTI-SOURCE · " + opened.size + "/9 CONNECTED · RECONNECTING");
             window.clearTimeout(reconnectTimers[index]);
             reconnectTimers[index] = window.setTimeout(() => connect(provider, index), retryDelays[index]);
             retryDelays[index] = Math.min(retryDelays[index] * 2, 30000);
@@ -391,11 +453,11 @@ function NexusHome() {
       </section>
       <section className="nx-metrics" aria-label="Market overview"><Metric label="GLOBAL VOLUME / 24H" value={volume} foot="ILLUSTRATIVE · NOT LIVE"/><Metric label="MARKET VOLATILITY" value={volatility} foot="ILLUSTRATIVE · NOT LIVE"/><Metric label="SIGNAL CONFIDENCE" value={confidence} foot="DEMO SCORE · NOT SIGNAL"/><Metric label="TRACKED INSTRUMENTS" value="08 / 08" foot="MARKET REFERENCES"/></section>
       <section id="markets" className="nx-section">
-        <div className="nx-heading"><div><span>MARKET COVERAGE</span><h2>Asset surveillance</h2></div><div className="nx-feed-controls"><button className={feed === "demo" ? "selected" : ""} onClick={() => { setFeed("demo"); setFeedState("DEMO DATA · LOCAL"); setLastUpdated("DEMO VALUES · NOT LIVE"); }}>DEMO FEED</button><button className={feed === "live" ? "selected" : ""} onClick={() => setFeed("live")}>BINANCE LIVE</button></div></div>
+        <div className="nx-heading"><div><span>MARKET COVERAGE</span><h2>Asset surveillance</h2></div><div className="nx-feed-controls"><button className={feed === "demo" ? "selected" : ""} onClick={() => { setFeed("demo"); setFeedState("DEMO DATA · LOCAL"); setLastUpdated("DEMO VALUES · NOT LIVE"); }}>DEMO FEED</button><button className={feed === "live" ? "selected" : ""} onClick={() => setFeed("live")}>MULTI-EXCHANGE LIVE</button></div></div>
         <div className="nx-market-tools"><label className="nx-search"><span>⌕</span><input id="nx-market-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search instruments or symbols…" aria-label="Search market instruments"/><kbd>/</kbd></label><div className="nx-filter-tabs" aria-label="Filter instruments">{(["ALL", "WATCHLIST", "CRYPTO", "TRADITIONAL"] as const).map((filter) => <button key={filter} className={marketFilter === filter ? "selected" : ""} onClick={() => setMarketFilter(filter)}>{filter}{filter === "WATCHLIST" ? ` · ${watchlist.length}` : ""}</button>)}</div><small className="nx-update-label">{lastUpdated}</small></div>
         <div className="nx-assets">{visibleAssets.map((asset) => <article className="nx-asset nx-asset-interactive" key={asset.symbol} role="button" tabIndex={0} aria-label={`Open ${asset.name} chart`} onClick={() => setSelectedAsset(asset)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedAsset(asset); } }}><button className={`nx-watch-toggle ${watchlist.includes(asset.symbol) ? "active" : ""}`} aria-label={`${watchlist.includes(asset.symbol) ? "Remove from" : "Add to"} watchlist`} title="Toggle watchlist" onClick={(event) => { event.stopPropagation(); setWatchlist((current) => current.includes(asset.symbol) ? current.filter((symbol) => symbol !== asset.symbol) : [...current, asset.symbol]); }}>★</button><div className="nx-asset-top"><span>{asset.symbol}</span><small>{asset.name}</small></div><strong>{asset.prefix ?? ""}{format(asset.price)}</strong><div className={asset.change < 0 ? "nx-change is-down" : "nx-change is-up"}>{asset.change > 0 ? "+" : ""}{asset.change.toFixed(2)}% <span>{asset.change >= 0 ? "▲" : "▼"}</span><small>{asset.live && feed === "live" ? "LIVE · STREAM" : "REFERENCE"}</small></div><Sparkline seed={asset.symbol.length + asset.price % 9}/></article>)}</div>
         {visibleAssets.length === 0 && <div className="nx-empty">NO MATCHING INSTRUMENTS / CLEAR SEARCH OR CHANGE FILTER</div>}
-        <p className="nx-disclosure">Live mode streams public Binance spot ticker updates for BTC, ETH, BNB, SOL and XRP over WebSocket. NVIDIA, NASDAQ 100 and Gold are reference values until a licensed market-data provider is configured. Updates arrive whenever the exchange publishes a tick; they are not guaranteed to arrive exactly once per second. No account connection or trading is performed.</p>
+        <p className="nx-disclosure">Live mode aggregates public spot ticker/trade streams from up to nine exchanges: Binance, Coinbase, Kraken, OKX, Bybit, Gate.io, Bitget, MEXC and Bitfinex. Coverage varies by exchange and asset; the consensus uses only fresh quotes. NVIDIA, NASDAQ 100 and Gold are reference values until a licensed market-data provider is configured. Updates arrive whenever the exchange publishes a tick; they are not guaranteed to arrive exactly once per second. No account connection or trading is performed.</p>
       </section>
       <section id="analytics" className="nx-section">
         <div className="nx-heading"><div><span>MARKET STRUCTURE</span><h2>Multi-channel analytics</h2></div><small>WINDOW / 100 SAMPLES</small></div>
