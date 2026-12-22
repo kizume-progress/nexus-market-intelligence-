@@ -51,7 +51,8 @@ function NexusHome() {
     const quotes: Record<string, Record<string, Quote>> = {};
     const sockets: WebSocket[] = [];
     const reconnectTimers: number[] = [];
-    const retryDelays = [1000, 1000, 1000, 1000, 1000];
+    const heartbeatTimers: number[] = [];
+    const retryDelays: number[] = Array(11).fill(1000);
     const opened = new Set<string>();
     const latestTick = new Map<string, number>();
     let active = true;
@@ -80,10 +81,10 @@ function NexusHome() {
         return { ...asset, price: consensus, direction, ...(change === undefined ? {} : { change }), live: true };
       }));
       latestTick.set(source, Date.now());
-      setLastUpdated("9-EXCHANGE CONSENSUS · " + new Date().toLocaleTimeString());
+      setLastUpdated("11-EXCHANGE CONSENSUS · " + new Date().toLocaleTimeString());
     };
 
-    type Provider = { name: string; url: string; onOpen?: (ws: WebSocket) => void; parse: (raw: any) => void };
+    type Provider = { name: string; url: string; onOpen?: (ws: WebSocket) => void; keepAliveMs?: number; keepAlive?: (ws: WebSocket) => void; parse: (raw: any) => void };
     const providers: Provider[] = [
       {
         name: "BINANCE",
@@ -209,6 +210,45 @@ function NexusHome() {
           const change = Number(raw[1][5]) * 100;
           if (symbol && Number.isFinite(last)) publish("BITFINEX", symbol, last, change);
         }
+      },
+      {
+        name: "KUCOIN",
+        url: "wss://ws-api-spot.kucoin.com",
+        onOpen: (ws: WebSocket) => ws.send(JSON.stringify({
+          id: Date.now(),
+          type: "subscribe",
+          topic: "/market/ticker:" + symbols.map(s => s.replace("USDT", "-USDT")).join(","),
+          privateChannel: false,
+          response: true
+        })),
+        parse: (raw: any) => {
+          if (raw?.type === "ping") return;
+          if (raw?.type !== "message" || !raw?.topic || !raw?.data?.price) return;
+          const pair = String(raw.topic).split(":")[1]?.split(",")[0] ?? "";
+          const symbol = pair.replace("-", "");
+          if (symbol) publish("KUCOIN", symbol, raw.data.price);
+        }
+      },
+      {
+        name: "WHITEBIT",
+        url: "wss://api.whitebit.com/ws",
+        keepAliveMs: 50000,
+        onOpen: (ws: WebSocket) => ws.send(JSON.stringify({
+          id: 1001,
+          method: "marketToday_subscribe",
+          params: symbols.map(s => s.replace("USDT", "_USDT"))
+        })),
+        keepAlive: (ws: WebSocket) => ws.send(JSON.stringify({ id: 0, method: "ping", params: [] })),
+        parse: (raw: any) => {
+          if (raw?.method !== "marketToday_update" || !Array.isArray(raw?.params)) return;
+          const pair = String(raw.params[0] ?? "");
+          const ticker = raw.params[1];
+          const symbol = pair.replace("_", "");
+          const last = Number(ticker?.last);
+          const open = Number(ticker?.open);
+          const change = open > 0 ? (last / open - 1) * 100 : undefined;
+          if (symbol && Number.isFinite(last)) publish("WHITEBIT", symbol, last, change);
+        }
       }
     ];
 
@@ -222,7 +262,13 @@ function NexusHome() {
           opened.add(provider.name);
           retryDelays[index] = 1000;
           provider.onOpen?.(ws);
-          setFeedState("LIVE · " + opened.size + "/9 EXCHANGES CONNECTED");
+          if (provider.keepAlive && provider.keepAliveMs) {
+            window.clearInterval(heartbeatTimers[index]);
+            heartbeatTimers[index] = window.setInterval(() => {
+              if (active && ws.readyState === WebSocket.OPEN) provider.keepAlive?.(ws);
+            }, provider.keepAliveMs);
+          }
+          setFeedState("LIVE · " + opened.size + "/11 EXCHANGES CONNECTED");
         };
         ws.onmessage = event => {
           if (!active) return;
@@ -230,9 +276,10 @@ function NexusHome() {
         };
         ws.onerror = () => ws.close();
         ws.onclose = () => {
+          window.clearInterval(heartbeatTimers[index]);
           opened.delete(provider.name);
           if (active) {
-            setFeedState("MULTI-SOURCE · " + opened.size + "/9 CONNECTED · RECONNECTING");
+            setFeedState("MULTI-SOURCE · " + opened.size + "/11 CONNECTED · RECONNECTING");
             window.clearTimeout(reconnectTimers[index]);
             reconnectTimers[index] = window.setTimeout(() => connect(provider, index), retryDelays[index]);
             retryDelays[index] = Math.min(retryDelays[index] * 2, 30000);
@@ -262,6 +309,7 @@ function NexusHome() {
       active = false;
       document.removeEventListener("visibilitychange", visibility);
       reconnectTimers.forEach(id => window.clearTimeout(id));
+      heartbeatTimers.forEach(id => window.clearInterval(id));
       sockets.forEach(ws => {
         ws.onclose = null; ws.onerror = null; ws.onmessage = null; ws.close();
       });
@@ -459,7 +507,7 @@ function NexusHome() {
         <div className="nx-market-tools"><label className="nx-search"><span>⌕</span><input id="nx-market-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search instruments or symbols…" aria-label="Search market instruments"/><kbd>/</kbd></label><div className="nx-filter-tabs" aria-label="Filter instruments">{(["ALL", "WATCHLIST", "CRYPTO", "TRADITIONAL"] as const).map((filter) => <button key={filter} className={marketFilter === filter ? "selected" : ""} onClick={() => setMarketFilter(filter)}>{filter}{filter === "WATCHLIST" ? ` · ${watchlist.length}` : ""}</button>)}</div><small className="nx-update-label">{lastUpdated}</small></div>
         <div className="nx-assets">{visibleAssets.map((asset) => <article className="nx-asset nx-asset-interactive" key={asset.symbol} role="button" tabIndex={0} aria-label={`Open ${asset.name} chart`} onClick={() => setSelectedAsset(asset)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedAsset(asset); } }}><button className={`nx-watch-toggle ${watchlist.includes(asset.symbol) ? "active" : ""}`} aria-label={`${watchlist.includes(asset.symbol) ? "Remove from" : "Add to"} watchlist`} title="Toggle watchlist" onClick={(event) => { event.stopPropagation(); setWatchlist((current) => current.includes(asset.symbol) ? current.filter((symbol) => symbol !== asset.symbol) : [...current, asset.symbol]); }}>★</button><div className="nx-asset-top"><span>{asset.symbol}</span><small>{asset.name}</small></div><strong key={asset.price} className={"nx-price-tick " + (asset.direction === "up" ? "tick-up" : asset.direction === "down" ? "tick-down" : "")}>{asset.prefix ?? ""}{format(asset.price)}</strong><div className={asset.change < 0 ? "nx-change is-down" : "nx-change is-up"}>{asset.change > 0 ? "+" : ""}{asset.change.toFixed(2)}% <span>{asset.change >= 0 ? "▲" : "▼"}</span><small>{asset.live && feed === "live" ? "LIVE · STREAM" : "REFERENCE"}</small></div><Sparkline seed={asset.symbol.length + asset.price % 9}/></article>)}</div>
         {visibleAssets.length === 0 && <div className="nx-empty">NO MATCHING INSTRUMENTS / CLEAR SEARCH OR CHANGE FILTER</div>}
-        <p className="nx-disclosure">Live mode aggregates public spot ticker/trade streams from up to nine exchanges: Binance, Coinbase, Kraken, OKX, Bybit, Gate.io, Bitget, MEXC and Bitfinex. Coverage varies by exchange and asset; the consensus uses only fresh quotes. NVIDIA, NASDAQ 100 and Gold are reference values until a licensed market-data provider is configured. Updates arrive whenever the exchange publishes a tick; they are not guaranteed to arrive exactly once per second. No account connection or trading is performed.</p>
+        <p className="nx-disclosure">Live mode aggregates public spot ticker streams from up to eleven exchanges: Binance, Coinbase, Kraken, OKX, Bybit, Gate.io, Bitget, MEXC, Bitfinex, KuCoin and WhiteBIT. Coverage varies by exchange and asset; the consensus uses only fresh quotes. NVIDIA, NASDAQ 100 and Gold are reference values until a licensed market-data provider is configured. Updates arrive whenever the exchange publishes a tick; they are not guaranteed to arrive exactly once per second. No account connection or trading is performed.</p>
       </section>
       <section id="analytics" className="nx-section">
         <div className="nx-heading"><div><span>MARKET STRUCTURE</span><h2>Multi-channel analytics</h2></div><small>WINDOW / 100 SAMPLES</small></div>
