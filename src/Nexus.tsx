@@ -36,8 +36,6 @@ function NexusHome() {
   const [lastUpdated, setLastUpdated] = useState("WAITING FOR FIRST MARKET TICK");
   const heroRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const shellRef = useRef<HTMLElement>(null);
-  const powerCanvasRef = useRef<HTMLCanvasElement>(null);
   const coreCanvasRef = useRef<HTMLCanvasElement>(null);
   // Lightweight animated 3D particle globe inside the central reactor.
   useEffect(() => {
@@ -434,118 +432,6 @@ function NexusHome() {
     };
   }, []);
 
-  // Continuous reactor-to-instrument energy streams. Coordinates are measured in the
-  // document shell so the effect remains attached to cards while scrolling.
-  useEffect(() => {
-    const canvas = powerCanvasRef.current;
-    const root = shellRef.current;
-    const ctx = canvas?.getContext("2d", { alpha: true });
-    if (!canvas || !root || !ctx) return;
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let raf = 0;
-    let visible = !document.hidden;
-    let width = 0;
-    let height = 0;
-    let lastFrame = 0;
-    const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1);
-      canvas.width = Math.max(1, Math.round(width * dpr));
-      canvas.height = Math.max(1, Math.round(height * dpr));
-      canvas.style.width = "100vw";
-      canvas.style.height = "100vh";
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    const draw = (now = 0) => {
-      if (now - lastFrame < 50 && visible && !reducedMotion.matches) {
-        raf = window.requestAnimationFrame(draw);
-        return;
-      }
-      lastFrame = now;
-      ctx.clearRect(0, 0, width, height);
-      const cards = Array.from(root.querySelectorAll<HTMLElement>(".nx-asset"));
-      const hero = root.querySelector(".nx-hero");
-      const heroRect = hero?.getBoundingClientRect();
-      const sy = heroRect ? Math.max(80, Math.min(height - 80, heroRect.top + heroRect.height * .5)) : height * .5;
-      if (cards.length) {
-        const time = now * 0.001;
-        ctx.save();
-        ctx.globalCompositeOperation = "lighter";
-        cards.forEach((card, cardIndex) => {
-          const rect = card.getBoundingClientRect();
-          if (rect.bottom < -80 || rect.top > height + 80) return;
-          const ex = rect.left + rect.width / 2;
-          const ey = rect.top + rect.height / 2;
-          const sx = ex < width / 2 ? 12 : width - 12;
-          const dx = ex - sx;
-          const dy = ey - sy;
-          const bend = Math.min(150, Math.abs(dx) * .16 + Math.abs(dy) * .08);
-          const cx = sx + dx * .52 + (cardIndex % 2 ? -bend : bend);
-          const cy = sy + dy * .48 - bend * .42;
-          const accent = "198,126,255";
-          ctx.beginPath();
-          ctx.moveTo(sx, sy);
-          ctx.quadraticCurveTo(cx, cy, ex, ey);
-          ctx.strokeStyle = "rgba(177,91,255,.12)";
-          ctx.lineWidth = 1;
-          ctx.stroke();
-          for (let p = 0; p < 7; p++) {
-            const phase = (time * (.105 + (p % 3) * .012) + p / 7 + cardIndex * .137) % 1;
-            const reverse = p % 3 === 0;
-            const t = reverse ? 1 - phase : phase;
-            const one = 1 - t;
-            const x = one * one * sx + 2 * one * t * cx + t * t * ex;
-            const y = one * one * sy + 2 * one * t * cy + t * t * ey;
-            const tailT = Math.max(0, t + (reverse ? .035 : -.035));
-            const tailOne = 1 - tailT;
-            const tx = tailOne * tailOne * sx + 2 * tailOne * tailT * cx + tailT * tailT * ex;
-            const ty = tailOne * tailOne * sy + 2 * tailOne * tailT * cy + tailT * tailT * ey;
-            const alpha = .28 + Math.sin(phase * Math.PI) * .62;
-            ctx.beginPath();
-            ctx.moveTo(tx, ty);
-            ctx.lineTo(x, y);
-            ctx.strokeStyle = "rgba(" + accent + "," + (alpha * .72) + ")";
-            ctx.lineWidth = p % 3 === 0 ? 1 : 1.45;
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.arc(x, y, p % 3 === 0 ? 1.15 : 1.8, 0, Math.PI * 2);
-            ctx.fillStyle = "rgba(" + accent + "," + alpha + ")";
-            ctx.fill();
-          }
-          const pulse = .5 + .5 * Math.sin(time * 2.4 + cardIndex * 1.7);
-          ctx.beginPath();
-          ctx.arc(ex, ey, 3 + pulse * 3, 0, Math.PI * 2);
-          ctx.strokeStyle = "rgba(" + accent + "," + (.22 + pulse * .3) + ")";
-          ctx.lineWidth = 1;
-          ctx.stroke();
-        });
-        ctx.restore();
-      }
-      if (visible && !reducedMotion.matches) raf = window.requestAnimationFrame(draw);
-    };
-    const restart = () => {
-      window.cancelAnimationFrame(raf);
-      if (visible) draw();
-      else ctx.clearRect(0, 0, width, height);
-    };
-    const observer = new ResizeObserver(() => { resize(); restart(); });
-    resize();
-    observer.observe(root);
-    const onVisibility = () => { visible = !document.hidden; restart(); };
-    document.addEventListener("visibilitychange", onVisibility);
-    reducedMotion.addEventListener("change", restart);
-    window.addEventListener("resize", resize);
-    restart();
-    return () => {
-      window.cancelAnimationFrame(raf);
-      observer.disconnect();
-      document.removeEventListener("visibilitychange", onVisibility);
-      reducedMotion.removeEventListener("change", restart);
-      window.removeEventListener("resize", resize);
-    };
-  }, []);
-
   const ticker = useMemo(() => [...assets.filter(asset => asset.live), ...assets.filter(asset => asset.live)], [assets]);
   const visibleAssets = useMemo(() => assets.filter((asset) => {
     const term = search.trim().toLowerCase();
@@ -565,7 +451,7 @@ function NexusHome() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   return (
-    <main className="nx-shell" ref={shellRef}>
+    <main className="nx-shell">
       <header className="nx-topbar">
         <a className="nx-brand" href="#top" aria-label="NEXUS home"><span className="nx-mark">N</span><span><b>NEXUS</b><small>GLOBAL MARKET INTELLIGENCE</small></span></a>
         <nav className="nx-nav"><a href="#markets">Markets</a><a href="#network">Exchange network</a></nav>
