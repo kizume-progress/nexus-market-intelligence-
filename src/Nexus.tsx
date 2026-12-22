@@ -566,7 +566,6 @@ function NexusHome() {
   }, []);
   return (
     <main className="nx-shell" ref={shellRef}>
-      <canvas ref={powerCanvasRef} className="nx-power-stream" aria-hidden="true" />
       <header className="nx-topbar">
         <a className="nx-brand" href="#top" aria-label="NEXUS home"><span className="nx-mark">N</span><span><b>NEXUS</b><small>GLOBAL MARKET INTELLIGENCE</small></span></a>
         <nav className="nx-nav"><a href="#markets">Markets</a><a href="#network">Exchange network</a></nav>
@@ -599,6 +598,10 @@ function NexusHome() {
         <p className="nx-disclosure">A configured endpoint is not necessarily connected or currently supplying data. The connection counter reports open WebSocket sessions; live instrument status appears only after valid quotes arrive. No account connection or trading is performed.</p>
       </section>
       {selectedAsset && <InstrumentDetail asset={selectedAsset} feed={feed} onClose={() => setSelectedAsset(null)}/>}
+      <section id="orderflow" className="nx-section nx-orderflow-section">
+        <div className="nx-heading"><div><span>MARKET MICROSTRUCTURE</span><h2>Live order flow</h2></div><small>BTC / USDT · BINANCE SPOT DEPTH</small></div>
+        <OrderFlow />
+      </section>
       <footer className="nx-footer"><span>NEXUS / MARKET INTELLIGENCE</span><span>NO EXECUTION · NO TRADING · NO FINANCIAL SIGNALS</span><span>LOCAL TIME IN UTC</span></footer>
     </main>
   );
@@ -691,6 +694,56 @@ function InstrumentDetail({ asset, feed, onClose }: { asset: Asset; feed: "live"
       <div className="nx-detail-foot"><span>OHLC · LIVE CANDLESTREAM</span><span>{crypto ? "PUBLIC EXCHANGE DATA" : "LIVE DATA UNAVAILABLE"}</span></div>
       <p className="nx-detail-note">Candles are loaded from a public exchange endpoint. No orders can be placed from this interface.</p>
     </section>
+  </div>;
+}
+
+type DepthLevel = { price: number; quantity: number };
+function OrderFlow() {
+  const [bids, setBids] = useState<DepthLevel[]>([]);
+  const [asks, setAsks] = useState<DepthLevel[]>([]);
+  const [status, setStatus] = useState("CONNECTING TO LIVE DEPTH");
+  const [updated, setUpdated] = useState("—");
+  useEffect(() => {
+    let active = true;
+    let busy = false;
+    const load = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const response = await fetch("https://api.binance.com/api/v3/depth?symbol=BTCUSDT&limit=10", { cache: "no-store" });
+        if (!response.ok) throw new Error("Depth endpoint unavailable");
+        const data = await response.json() as { bids: string[][]; asks: string[][] };
+        if (!active) return;
+        const nextBids = data.bids.slice(0, 8).map(([price, quantity]) => ({ price: Number(price), quantity: Number(quantity) }));
+        const nextAsks = data.asks.slice(0, 8).map(([price, quantity]) => ({ price: Number(price), quantity: Number(quantity) }));
+        setBids(nextBids); setAsks(nextAsks);
+        setStatus("LIVE REST DEPTH · 5S REFRESH");
+        setUpdated(new Date().toLocaleTimeString());
+      } catch {
+        if (active) setStatus("DEPTH FEED TEMPORARILY UNAVAILABLE");
+      } finally { busy = false; }
+    };
+    void load();
+    const timer = window.setInterval(() => { void load(); }, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+  const max = Math.max(1, ...bids.map(x => x.quantity), ...asks.map(x => x.quantity));
+  const bestBid = bids[0]?.price, bestAsk = asks[0]?.price;
+  const spread = bestBid && bestAsk ? bestAsk - bestBid : null;
+  const side = (items: DepthLevel[], kind: "bid" | "ask") => <div className="nx-depth-side">
+    <div className="nx-depth-label"><span>{kind === "bid" ? "BIDS" : "ASKS"}</span><span>PRICE / BTC SIZE</span></div>
+    {items.map((item, index) => <div className={"nx-depth-row " + kind} key={kind + index}>
+      <i style={{ width: Math.max(2, item.quantity / max * 100) + "%" }} />
+      <span>{item.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+      <b>{item.quantity.toFixed(4)}</b>
+    </div>)}
+    {!items.length && <div className="nx-depth-empty">WAITING FOR DEPTH SNAPSHOT</div>}
+  </div>;
+  return <div className="nx-orderflow">
+    <div className="nx-orderflow-top"><span><i className="nx-live-dot" /> {status}</span><small>UPDATED {updated}</small></div>
+    <div className="nx-depth-summary"><div><small>BEST BID</small><strong className="bid-text">{bestBid ? bestBid.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</strong></div><div><small>SPREAD</small><strong>{spread === null ? "—" : spread.toFixed(2)}</strong></div><div><small>BEST ASK</small><strong className="ask-text">{bestAsk ? bestAsk.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}</strong></div></div>
+    <div className="nx-depth-book">{side(bids, "bid")}{side(asks, "ask")}</div>
+    <p className="nx-disclosure">Public BTC/USDT order-book depth snapshot. Refreshes every five seconds; this is displayed market depth, not executed trade flow.</p>
   </div>;
 }
 
