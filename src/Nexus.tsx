@@ -38,6 +38,60 @@ function NexusHome() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const shellRef = useRef<HTMLElement>(null);
   const powerCanvasRef = useRef<HTMLCanvasElement>(null);
+  const coreCanvasRef = useRef<HTMLCanvasElement>(null);
+  // Lightweight animated 3D particle globe inside the central reactor.
+  useEffect(() => {
+    const canvas = coreCanvasRef.current, host = heroRef.current;
+    const ctx = canvas?.getContext("2d", { alpha: true });
+    if (!canvas || !host || !ctx) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let raf = 0, last = 0, visible = !document.hidden, width = 1, height = 1;
+    const nodes = Array.from({ length: window.innerWidth < 700 ? 84 : 124 }, (_, i) => {
+      const y = 1 - 2 * i / 123, radius = Math.sqrt(Math.max(0, 1 - y * y));
+      const angle = Math.PI * (3 - Math.sqrt(5)) * i;
+      return { x: Math.cos(angle) * radius, y, z: Math.sin(angle) * radius };
+    });
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect(); width = Math.max(1, rect.width); height = Math.max(1, rect.height);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+      canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    const draw = (now = 0) => {
+      if (now - last < 33 && visible && !motion.matches) { raf = requestAnimationFrame(draw); return; }
+      last = now; ctx.clearRect(0, 0, width, height);
+      const radius = Math.min(width, height) * .38, angle = motion.matches ? .5 : now * .00016;
+      const ca = Math.cos(angle), sa = Math.sin(angle), ct = Math.cos(-.22), st = Math.sin(-.22);
+      const points = nodes.map(p => {
+        const x = p.x * ca - p.z * sa, z0 = p.x * sa + p.z * ca;
+        const y = p.y * ct - z0 * st, z = p.y * st + z0 * ct, k = 2.5 / (2.5 - z * .45);
+        return { x: width / 2 + x * radius * k, y: height / 2 + y * radius * k, depth: (z + 1) / 2 };
+      });
+      ctx.save(); ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) {
+        const a = points[i], b = points[j], dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy;
+        if (d2 < radius * radius * .105) {
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+          ctx.strokeStyle = "rgba(190,116,255," + ((1 - d2 / (radius * radius * .105)) * (.10 + (a.depth + b.depth) * .11)) + ")";
+          ctx.lineWidth = .7; ctx.stroke();
+        }
+      }
+      points.forEach((p, i) => {
+        ctx.beginPath(); ctx.arc(p.x, p.y, (i % 9 === 0 ? 1.8 : .8) + p.depth * .7, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(225,184,255," + (.25 + p.depth * .7) + ")";
+        ctx.shadowBlur = p.depth * 8; ctx.shadowColor = "rgba(190,116,255,.8)"; ctx.fill();
+      });
+      ctx.restore();
+      if (visible && !motion.matches) raf = requestAnimationFrame(draw);
+    };
+    const restart = () => { cancelAnimationFrame(raf); if (visible) raf = requestAnimationFrame(draw); };
+    const observer = new ResizeObserver(() => { resize(); restart(); });
+    resize(); observer.observe(canvas); restart();
+    const onVisibility = () => { visible = !document.hidden; restart(); };
+    document.addEventListener("visibilitychange", onVisibility); motion.addEventListener("change", restart);
+    window.addEventListener("resize", resize);
+    return () => { cancelAnimationFrame(raf); observer.disconnect(); document.removeEventListener("visibilitychange", onVisibility); motion.removeEventListener("change", restart); window.removeEventListener("resize", resize); };
+  }, []);
+
   useEffect(() => {
     const update = () => setClock("UTC " + new Date().toISOString().slice(11, 19));
     update();
@@ -525,7 +579,7 @@ function NexusHome() {
         <div className="nx-cross nx-cross-h" /><div className="nx-cross nx-cross-v" />
         <div className="nx-hero-meta nx-meta-left">DATA ROUTING<br/><b>PUBLIC WEBSOCKETS</b><br/>MODE <b>READ ONLY</b></div>
         <div className="nx-hero-meta nx-meta-right">EXCHANGE NETWORK<br/><b>11 ENDPOINTS</b><br/>STATUS <b>LIVE MONITOR</b></div>
-        <div className="nx-reactor" aria-label="Animated circular market core"><div className="nx-orbit nx-orbit-a"/><div className="nx-orbit nx-orbit-b"/><div className="nx-orbit nx-orbit-c"/><div className="nx-orbit nx-orbit-d"/><div className="nx-reactor-center"><span>GLOBAL INDEX</span><strong>∞</strong><span>MARKET CORE</span><small>SYNC <b>NETWORK</b></small></div></div>
+        <div className="nx-reactor" aria-label="Animated circular market core"><canvas ref={coreCanvasRef} className="nx-core-network" aria-hidden="true"/><div className="nx-orbit nx-orbit-a"/><div className="nx-orbit nx-orbit-b"/><div className="nx-orbit nx-orbit-c"/><div className="nx-orbit nx-orbit-d"/><div className="nx-reactor-center"><span>GLOBAL INDEX</span><strong>∞</strong><span>MARKET CORE</span><small>SYNC <b>NETWORK</b></small></div></div>
         <div className="nx-hero-meta nx-meta-bottom-left">MARKET STREAM / <b>EVENT DRIVEN</b><br/>SOURCE <b>PUBLIC DATA</b></div>
         <div className="nx-hero-meta nx-meta-bottom-right">DATA INTEGRITY<br/><b>FRESH QUOTES</b><br/>EXECUTION <b>DISABLED</b></div>
         <div className="nx-hero-title"><span>THE MARKET, IN MOTION.</span><h1>See the signal<br/>inside the noise.</h1><p>A monochrome command view of global markets, momentum and flow.</p></div>
