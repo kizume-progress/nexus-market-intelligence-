@@ -37,47 +37,67 @@ function NexusHome() {
   const heroRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const coreCanvasRef = useRef<HTMLCanvasElement>(null);
-  // Lightweight animated 3D particle globe inside the central reactor.
+  // Particle reactor: a dense 3D sphere with orbiting particle torus bands.
   useEffect(() => {
     const canvas = coreCanvasRef.current, host = heroRef.current;
     const ctx = canvas?.getContext("2d", { alpha: true });
     if (!canvas || !host || !ctx) return;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let raf = 0, last = 0, visible = !document.hidden, width = 1, height = 1;
-    const nodeCount = window.innerWidth < 700 ? 84 : 124;
+    const mobile = window.innerWidth < 700;
+    const nodeCount = mobile ? 420 : 680;
+    const ringCount = mobile ? 3 : 4;
+    const ringSteps = mobile ? 88 : 116;
     const nodes = Array.from({ length: nodeCount }, (_, i) => {
-      const y = 1 - 2 * i / (nodeCount - 1), radius = Math.sqrt(Math.max(0, 1 - y * y));
-      const angle = Math.PI * (3 - Math.sqrt(5)) * i;
-      return { x: Math.cos(angle) * radius, y, z: Math.sin(angle) * radius };
+      const y = 1 - 2 * (i + .5) / nodeCount;
+      const r = Math.sqrt(Math.max(0, 1 - y * y));
+      const a = Math.PI * (3 - Math.sqrt(5)) * i;
+      return { x: Math.cos(a) * r, y, z: Math.sin(a) * r, size: i % 13 === 0 ? 1.55 : .85 };
     });
+    const rings = Array.from({ length: ringCount }, (_, ring) =>
+      Array.from({ length: ringSteps }, (_, i) => {
+        const a = i / ringSteps * Math.PI * 2;
+        const major = .57 + ring * .075;
+        const minor = .075 + (ring % 2) * .018;
+        return { x: Math.cos(a) * major, y: Math.sin(a) * minor, z: Math.sin(a) * major, phase: ring * .8 };
+      })
+    );
     const resize = () => {
-      const rect = canvas.getBoundingClientRect(); width = Math.max(1, rect.width); height = Math.max(1, rect.height);
+      const rect = canvas.getBoundingClientRect();
+      width = Math.max(1, rect.width); height = Math.max(1, rect.height);
       const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
-      canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     const draw = (now = 0) => {
-      if (now - last < 33 && visible && !motion.matches) { raf = requestAnimationFrame(draw); return; }
+      if (now - last < 40 && visible && !motion.matches) { raf = requestAnimationFrame(draw); return; }
       last = now; ctx.clearRect(0, 0, width, height);
-      const radius = Math.min(width, height) * .38, angle = motion.matches ? .5 : now * .00016;
-      const ca = Math.cos(angle), sa = Math.sin(angle), ct = Math.cos(-.22), st = Math.sin(-.22);
-      const points = nodes.map(p => {
+      const radius = Math.min(width, height) * .43;
+      const spin = motion.matches ? .35 : now * .00012;
+      const tilt = -.48, ca = Math.cos(spin), sa = Math.sin(spin);
+      const ct = Math.cos(tilt), st = Math.sin(tilt);
+      const project = (p: {x:number;y:number;z:number}) => {
         const x = p.x * ca - p.z * sa, z0 = p.x * sa + p.z * ca;
-        const y = p.y * ct - z0 * st, z = p.y * st + z0 * ct, k = 2.5 / (2.5 - z * .45);
+        const y = p.y * ct - z0 * st, z = p.y * st + z0 * ct;
+        const k = 2.7 / (2.7 - z * .42);
         return { x: width / 2 + x * radius * k, y: height / 2 + y * radius * k, depth: (z + 1) / 2 };
-      });
+      };
       ctx.save(); ctx.globalCompositeOperation = "lighter";
-      for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) {
-        const a = points[i], b = points[j], dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy;
-        if (d2 < radius * radius * .105) {
-          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
-          ctx.strokeStyle = "rgba(190,116,255," + ((1 - d2 / (radius * radius * .105)) * (.10 + (a.depth + b.depth) * .11)) + ")";
-          ctx.lineWidth = .7; ctx.stroke();
-        }
-      }
-      points.forEach((p, i) => {
-        ctx.beginPath(); ctx.arc(p.x, p.y, (i % 9 === 0 ? 1.8 : .8) + p.depth * .7, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(225,184,255," + (.25 + p.depth * .7) + ")";
-        ctx.shadowBlur = p.depth * 8; ctx.shadowColor = "rgba(190,116,255,.8)"; ctx.fill();
+      const dots = nodes.map(project).sort((a,b) => a.depth - b.depth);
+      dots.forEach((p, i) => {
+        ctx.beginPath(); ctx.arc(p.x, p.y, (i % 11 === 0 ? 1.35 : .62) + p.depth * .55, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(218,174,255," + (.2 + p.depth * .72) + ")";
+        ctx.shadowBlur = p.depth * 5; ctx.shadowColor = "rgba(181,91,255,.8)"; ctx.fill();
+      });
+      rings.forEach((ring, index) => {
+        const angle = spin * (index % 2 ? -1.25 : 1.05) + index * .72;
+        const rc = Math.cos(angle), rs = Math.sin(angle);
+        ring.forEach((p, i) => {
+          const q = project({ x: p.x * rc - p.z * rs, y: p.y, z: p.x * rs + p.z * rc });
+          ctx.beginPath(); ctx.arc(q.x, q.y, .55 + q.depth * .75, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(202,145,255," + (.18 + q.depth * .7) + ")";
+          ctx.shadowBlur = 3 + q.depth * 5; ctx.shadowColor = "rgba(184,102,255,.9)"; ctx.fill();
+        });
       });
       ctx.restore();
       if (visible && !motion.matches) raf = requestAnimationFrame(draw);
@@ -86,9 +106,14 @@ function NexusHome() {
     const observer = new ResizeObserver(() => { resize(); restart(); });
     resize(); observer.observe(canvas); restart();
     const onVisibility = () => { visible = !document.hidden; restart(); };
-    document.addEventListener("visibilitychange", onVisibility); motion.addEventListener("change", restart);
+    document.addEventListener("visibilitychange", onVisibility);
+    motion.addEventListener("change", restart);
     window.addEventListener("resize", resize);
-    return () => { cancelAnimationFrame(raf); observer.disconnect(); document.removeEventListener("visibilitychange", onVisibility); motion.removeEventListener("change", restart); window.removeEventListener("resize", resize); };
+    return () => {
+      cancelAnimationFrame(raf); observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+      motion.removeEventListener("change", restart); window.removeEventListener("resize", resize);
+    };
   }, []);
 
   useEffect(() => {
