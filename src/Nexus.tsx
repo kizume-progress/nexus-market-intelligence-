@@ -1,37 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-type Asset = { symbol: string; name: string; price: number; change: number; live: boolean; prefix?: string; direction?: "up" | "down" };
+type Asset = { symbol: string; name: string; price: number; change?: number; live: boolean; prefix?: string; direction?: "up" | "down" };
 const initialAssets: Asset[] = [
-  { symbol: "NVDA", name: "NVIDIA", price: 142.84, change: 2.48, live: false, prefix: "$" },
-  { symbol: "NDX", name: "NASDAQ 100", price: 24182.42, change: 0.82, live: false },
-  { symbol: "XAUUSD", name: "GOLD / USD", price: 4382.1, change: 0.34, live: false, prefix: "$" },
-  { symbol: "BTCUSDT", name: "BITCOIN", price: 87240, change: -0.12, live: true, prefix: "$" },
-  { symbol: "ETHUSDT", name: "ETHEREUM", price: 2940.12, change: 1.12, live: true, prefix: "$" },
-  { symbol: "BNBUSDT", name: "BNB", price: 842.19, change: 0.52, live: true, prefix: "$" },
-  { symbol: "SOLUSDT", name: "SOLANA", price: 128.42, change: 1.84, live: true, prefix: "$" },
-  { symbol: "XRPUSDT", name: "XRP", price: 1.92, change: -0.44, live: true, prefix: "$" },
+  { symbol: "BTCUSDT", name: "BITCOIN", price: 0, live: false, prefix: "$" },
+  { symbol: "ETHUSDT", name: "ETHEREUM", price: 0, live: false, prefix: "$" },
+  { symbol: "BNBUSDT", name: "BNB", price: 0, live: false, prefix: "$" },
+  { symbol: "SOLUSDT", name: "SOLANA", price: 0, live: false, prefix: "$" },
+  { symbol: "XRPUSDT", name: "XRP", price: 0, live: false, prefix: "$" },
 ];
 const format = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: value >= 1000 ? 2 : 4, minimumFractionDigits: 2 });
 
 
 function NexusHome() {
   const [assets, setAssets] = useState(initialAssets);
-  const [feed, setFeed] = useState<"demo" | "live">("demo");
-  const [feedState, setFeedState] = useState("DEMO DATA · LOCAL");
+  const [feed] = useState<"live">("live");
+  const [feedState, setFeedState] = useState("CONNECTING TO EXCHANGES");
   const [clock, setClock] = useState("UTC --:--:--");
-  const [volume, setVolume] = useState("$84.21B");
-  const [volatility, setVolatility] = useState("18.42%");
-  const [confidence, setConfidence] = useState("94.82");
-  const [stream, setStream] = useState<string[]>([]);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
   const [search, setSearch] = useState("");
   const [marketFilter, setMarketFilter] = useState<"ALL" | "WATCHLIST" | "CRYPTO" | "TRADITIONAL">("ALL");
   const [watchlist, setWatchlist] = useState<string[]>(["BTCUSDT", "ETHUSDT", "NVDA", "XAUUSD"]);
-  const [lastUpdated, setLastUpdated] = useState("DEMO VALUES · NOT LIVE");
+  const [lastUpdated, setLastUpdated] = useState("WAITING FOR FIRST MARKET TICK");
   const heroRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const coreCanvasRef = useRef<HTMLCanvasElement>(null);
-  const chartRefs = useRef<Array<HTMLCanvasElement | null>>([]);
   useEffect(() => {
     const update = () => setClock("UTC " + new Date().toISOString().slice(11, 19));
     update();
@@ -40,12 +32,6 @@ function NexusHome() {
   }, []);
 
   useEffect(() => {
-    if (feed === "demo") {
-      setFeedState("DEMO DATA · LOCAL");
-      setLastUpdated("DEMO VALUES · NOT LIVE");
-      return;
-    }
-
     type Quote = { price: number; change?: number; at: number };
     const symbols = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT"];
     const quotes: Record<string, Record<string, Quote>> = {};
@@ -77,7 +63,7 @@ function NexusHome() {
       const change = changes.length ? changes.reduce((sum, value) => sum + value, 0) / changes.length : undefined;
       setAssets(current => current.map(asset => {
         if (asset.symbol !== symbol) return asset;
-        const direction = consensus > asset.price ? "up" : consensus < asset.price ? "down" : asset.direction;
+        const direction = asset.live ? (consensus > asset.price ? "up" : consensus < asset.price ? "down" : asset.direction) : asset.direction;
         return { ...asset, price: consensus, direction, ...(change === undefined ? {} : { change }), live: true };
       }));
       latestTick.set(source, Date.now());
@@ -268,7 +254,7 @@ function NexusHome() {
               if (active && ws.readyState === WebSocket.OPEN) provider.keepAlive?.(ws);
             }, provider.keepAliveMs);
           }
-          setFeedState("LIVE · " + opened.size + "/11 EXCHANGES CONNECTED");
+          setFeedState("LIVE SOCKETS · " + opened.size + "/11");
         };
         ws.onmessage = event => {
           if (!active) return;
@@ -279,7 +265,7 @@ function NexusHome() {
           window.clearInterval(heartbeatTimers[index]);
           opened.delete(provider.name);
           if (active) {
-            setFeedState("MULTI-SOURCE · " + opened.size + "/11 CONNECTED · RECONNECTING");
+            setFeedState("RECONNECTING · " + opened.size + "/11 SOCKETS");
             window.clearTimeout(reconnectTimers[index]);
             reconnectTimers[index] = window.setTimeout(() => connect(provider, index), retryDelays[index]);
             retryDelays[index] = Math.min(retryDelays[index] * 2, 30000);
@@ -314,7 +300,7 @@ function NexusHome() {
         ws.onclose = null; ws.onerror = null; ws.onmessage = null; ws.close();
       });
     };
-  }, [feed]);
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -417,58 +403,12 @@ function NexusHome() {
     };
   }, []);
 
-  useEffect(() => {
-    const drawChart = (canvas: HTMLCanvasElement | null, mode: number) => {
-      if (!canvas) return;
-      const rect = canvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
-      canvas.width = Math.round(rect.width * dpr);
-      canvas.height = Math.round(rect.height * dpr);
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const w = rect.width, h = rect.height;
-      ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = "rgba(190,145,225,.16)";
-      for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(0, h * i / 5); ctx.lineTo(w, h * i / 5); ctx.stroke(); }
-      ctx.beginPath();
-      for (let i = 0; i < 100; i++) {
-        const x = i / 99 * w;
-        const value = .5 + Math.sin(i * .11 + mode) * .15 + Math.cos(i * .037 + mode) * .1 + Math.sin(i * .29) * .035;
-        const y = h * (1 - value);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.strokeStyle = mode === 1 ? "#c56cff" : "#d99aff";
-      ctx.lineWidth = 1.4; ctx.stroke();
-    };
-    const render = () => chartRefs.current.forEach((canvas, index) => drawChart(canvas, index));
-    render();
-    const observers = chartRefs.current.filter(Boolean).map((canvas) => {
-      const observer = new ResizeObserver(render);
-      observer.observe(canvas!);
-      return observer;
-    });
-    return () => observers.forEach((observer) => observer.disconnect());
-  }, []);
-  useEffect(() => {
-    let active = true;
-    const push = () => {
-      if (!active) return;
-      const stamp = new Date().toLocaleTimeString();
-      const samples = ["SIM / DEPTH SNAPSHOT REFRESHED","SIM / VOLATILITY WINDOW UPDATED","SIM / WATCHLIST CACHE SYNCED","SIM / MARKET PULSE GENERATED"];
-      setStream((current) => [`[${stamp}] ${samples[Math.floor(Math.random() * samples.length)]}`, ...current].slice(0, 12));
-    };
-    push();
-    const id = window.setInterval(push, 2400);
-    return () => { active = false; window.clearInterval(id); };
-  }, []);
-  const ticker = useMemo(() => [...assets, ...assets], [assets]);
+  const ticker = useMemo(() => [...assets.filter(asset => asset.live), ...assets.filter(asset => asset.live)], [assets]);
   const visibleAssets = useMemo(() => assets.filter((asset) => {
     const term = search.trim().toLowerCase();
     const matchesSearch = !term || asset.symbol.toLowerCase().includes(term) || asset.name.toLowerCase().includes(term);
     const crypto = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT"].includes(asset.symbol);
-    const matchesFilter = marketFilter === "ALL" || (marketFilter === "WATCHLIST" ? watchlist.includes(asset.symbol) : marketFilter === "CRYPTO" ? crypto : !crypto);
+    const matchesFilter = marketFilter === "ALL" || (marketFilter === "WATCHLIST" ? watchlist.includes(asset.symbol) : marketFilter === "CRYPTO" ? crypto : false);
     return matchesSearch && matchesFilter;
   }), [assets, search, marketFilter, watchlist]);
   useEffect(() => {
@@ -485,37 +425,34 @@ function NexusHome() {
     <main className="nx-shell">
       <header className="nx-topbar">
         <a className="nx-brand" href="#top" aria-label="NEXUS home"><span className="nx-mark">N</span><span><b>NEXUS</b><small>GLOBAL MARKET INTELLIGENCE</small></span></a>
-        <nav className="nx-nav"><a href="#markets">Markets</a><a href="#analytics">Analytics</a><a href="#flow">Order flow</a></nav>
+        <nav className="nx-nav"><a href="#markets">Markets</a><a href="#network">Exchange network</a></nav>
         <div className="nx-top-status"><span className="nx-live-dot" />{feedState}<time>{clock}</time></div>
       </header>
-      <div className="nx-ticker" aria-label="Market ticker"><div className="nx-ticker-track">{ticker.map((asset, i) => <span key={`${asset.symbol}-${i}`}><b>{asset.symbol}</b> {format(asset.price)} <i className={asset.change < 0 ? "is-down" : "is-up"}>{asset.change > 0 ? "+" : ""}{asset.change.toFixed(2)}%</i></span>)}</div></div>
+      <div className="nx-ticker" aria-label="Live market ticker"><div className="nx-ticker-track">{ticker.length ? ticker.map((asset, i) => <span key={`${asset.symbol}-${i}`}><b>{asset.symbol}</b> {format(asset.price)} {asset.change === undefined ? "" : <i className={asset.change < 0 ? "is-down" : "is-up"}>{asset.change > 0 ? "+" : ""}{asset.change.toFixed(2)}%</i>}</span>) : <span>AWAITING LIVE MARKET DATA</span>}</div></div>
       <section className="nx-hero" id="top" ref={heroRef}>
         
         <div className="nx-hero-shade" />
         <canvas ref={canvasRef} className="nx-particles" aria-hidden="true" />
         <div className="nx-cross nx-cross-h" /><div className="nx-cross nx-cross-v" />
         <div className="nx-hero-meta nx-meta-left">CORE VECTOR<br/><b>X +0.742 / Y -0.184</b><br/>FIELD DENSITY <b>084.2%</b></div>
-        <div className="nx-hero-meta nx-meta-right">ORBITAL MODE<br/><b>ACTIVE / 360°</b><br/>CHANNELS <b>08 / 08</b></div>
-        <div className="nx-reactor" aria-label="Animated circular market core"><canvas ref={coreCanvasRef} className="nx-core-sphere" aria-hidden="true"/><div className="nx-orbit nx-orbit-a"/><div className="nx-orbit nx-orbit-b"/><div className="nx-orbit nx-orbit-c"/><div className="nx-orbit nx-orbit-d"/><div className="nx-reactor-center"><span>GLOBAL INDEX</span><strong>∞</strong><span>MARKET CORE</span><small>SYNC <b>SIMULATED</b></small></div></div>
+        <div className="nx-hero-meta nx-meta-right">ORBITAL MODE<br/><b>ACTIVE / 360°</b><br/>EXCHANGES <b>11 TARGET</b></div>
+        <div className="nx-reactor" aria-label="Animated circular market core"><canvas ref={coreCanvasRef} className="nx-core-sphere" aria-hidden="true"/><div className="nx-orbit nx-orbit-a"/><div className="nx-orbit nx-orbit-b"/><div className="nx-orbit nx-orbit-c"/><div className="nx-orbit nx-orbit-d"/><div className="nx-reactor-center"><span>GLOBAL INDEX</span><strong>∞</strong><span>MARKET CORE</span><small>SYNC <b>NETWORK</b></small></div></div>
         <div className="nx-hero-meta nx-meta-bottom-left">PARTICLE FIELD / <b>ACTIVE</b><br/>RENDER MODE <b>ADAPTIVE</b></div>
-        <div className="nx-hero-meta nx-meta-bottom-right">CORE STATUS<br/><b>STABLE / NOMINAL</b><br/>TELEMETRY <b>VISUAL DEMO</b></div>
+        <div className="nx-hero-meta nx-meta-bottom-right">CORE STATUS<br/><b>STABLE / NOMINAL</b><br/>TELEMETRY <b>LIVE FEED</b></div>
         <div className="nx-hero-title"><span>THE MARKET, IN MOTION.</span><h1>See the signal<br/>inside the noise.</h1><p>A monochrome command view of global markets, momentum and flow.</p></div>
       </section>
-      <section className="nx-metrics" aria-label="Market overview"><Metric label="GLOBAL VOLUME / 24H" value={volume} foot="ILLUSTRATIVE · NOT LIVE"/><Metric label="MARKET VOLATILITY" value={volatility} foot="ILLUSTRATIVE · NOT LIVE"/><Metric label="SIGNAL CONFIDENCE" value={confidence} foot="DEMO SCORE · NOT SIGNAL"/><Metric label="TRACKED INSTRUMENTS" value="08 / 08" foot="MARKET REFERENCES"/></section>
+      <section className="nx-metrics" aria-label="Live market coverage"><Metric label="EXCHANGE SOCKETS" value={feedState.includes("/11") ? feedState.split("·").pop()?.trim() ?? "0 / 11" : "0 / 11"} foot="CONNECTION STATUS"/><Metric label="LIVE INSTRUMENTS" value={`${assets.filter(a => a.live).length} / ${assets.length}`} foot="RECEIVING MARKET TICKS"/><Metric label="LAST MARKET UPDATE" value={lastUpdated.startsWith("LATEST TICK") ? lastUpdated.replace("LATEST TICK · ", "") : "WAITING"} foot="EXCHANGE TIMESTAMP"/><Metric label="DATA MODE" value="LIVE ONLY" foot="NO SYNTHETIC QUOTES"/></section>
       <section id="markets" className="nx-section">
-        <div className="nx-heading"><div><span>MARKET COVERAGE</span><h2>Asset surveillance</h2></div><div className="nx-feed-controls"><button className={feed === "demo" ? "selected" : ""} onClick={() => { setFeed("demo"); setFeedState("DEMO DATA · LOCAL"); setLastUpdated("DEMO VALUES · NOT LIVE"); }}>DEMO FEED</button><button className={feed === "live" ? "selected" : ""} onClick={() => setFeed("live")}>MULTI-EXCHANGE LIVE</button></div></div>
-        <div className="nx-market-tools"><label className="nx-search"><span>⌕</span><input id="nx-market-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search instruments or symbols…" aria-label="Search market instruments"/><kbd>/</kbd></label><div className="nx-filter-tabs" aria-label="Filter instruments">{(["ALL", "WATCHLIST", "CRYPTO", "TRADITIONAL"] as const).map((filter) => <button key={filter} className={marketFilter === filter ? "selected" : ""} onClick={() => setMarketFilter(filter)}>{filter}{filter === "WATCHLIST" ? ` · ${watchlist.length}` : ""}</button>)}</div><small className="nx-update-label">{lastUpdated}</small></div>
-        <div className="nx-assets">{visibleAssets.map((asset) => <article className="nx-asset nx-asset-interactive" key={asset.symbol} role="button" tabIndex={0} aria-label={`Open ${asset.name} chart`} onClick={() => setSelectedAsset(asset)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedAsset(asset); } }}><button className={`nx-watch-toggle ${watchlist.includes(asset.symbol) ? "active" : ""}`} aria-label={`${watchlist.includes(asset.symbol) ? "Remove from" : "Add to"} watchlist`} title="Toggle watchlist" onClick={(event) => { event.stopPropagation(); setWatchlist((current) => current.includes(asset.symbol) ? current.filter((symbol) => symbol !== asset.symbol) : [...current, asset.symbol]); }}>★</button><div className="nx-asset-top"><span>{asset.symbol}</span><small>{asset.name}</small></div><strong key={asset.price} className={"nx-price-tick " + (asset.direction === "up" ? "tick-up" : asset.direction === "down" ? "tick-down" : "")}>{asset.prefix ?? ""}{format(asset.price)}</strong><div className={asset.change < 0 ? "nx-change is-down" : "nx-change is-up"}>{asset.change > 0 ? "+" : ""}{asset.change.toFixed(2)}% <span>{asset.change >= 0 ? "▲" : "▼"}</span><small>{asset.live && feed === "live" ? "LIVE · STREAM" : "REFERENCE"}</small></div><Sparkline seed={asset.symbol.length + asset.price % 9}/></article>)}</div>
+        <div className="nx-heading"><div><span>MARKET COVERAGE</span><h2>Live asset surveillance</h2></div><small>PUBLIC EXCHANGE DATA · READ ONLY</small></div>
+        <div className="nx-market-tools"><label className="nx-search"><span>⌕</span><input id="nx-market-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search instruments or symbols…" aria-label="Search market instruments"/><kbd>/</kbd></label><div className="nx-filter-tabs" aria-label="Filter instruments">{(["ALL", "WATCHLIST", "CRYPTO"] as const).map((filter) => <button key={filter} className={marketFilter === filter ? "selected" : ""} onClick={() => setMarketFilter(filter)}>{filter}{filter === "WATCHLIST" ? ` · ${watchlist.length}` : ""}</button>)}</div><small className="nx-update-label">{lastUpdated}</small></div>
+        <div className="nx-assets">{visibleAssets.map((asset) => <article className="nx-asset nx-asset-interactive" key={asset.symbol} role="button" tabIndex={0} aria-label={`Open ${asset.name} chart`} onClick={() => setSelectedAsset(asset)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedAsset(asset); } }}><button className={`nx-watch-toggle ${watchlist.includes(asset.symbol) ? "active" : ""}`} aria-label={`${watchlist.includes(asset.symbol) ? "Remove from" : "Add to"} watchlist`} title="Toggle watchlist" onClick={(event) => { event.stopPropagation(); setWatchlist((current) => current.includes(asset.symbol) ? current.filter((symbol) => symbol !== asset.symbol) : [...current, asset.symbol]); }}>★</button><div className="nx-asset-top"><span>{asset.symbol}</span><small>{asset.name}</small></div>{asset.live ? <><strong key={asset.price} className={"nx-price-tick " + (asset.direction === "up" ? "tick-up" : asset.direction === "down" ? "tick-down" : "")}>{asset.prefix ?? ""}{format(asset.price)}</strong><div className={asset.change === undefined ? "nx-change" : asset.change < 0 ? "nx-change is-down" : "nx-change is-up"}>{asset.change === undefined ? "24H CHANGE —" : `${asset.change > 0 ? "+" : ""}${asset.change.toFixed(2)}%`} {asset.change === undefined ? "" : <span>{asset.change >= 0 ? "▲" : "▼"}</span>}<small>LIVE · STREAM</small></div></> : <div className="nx-awaiting">WAITING FOR LIVE QUOTE<small>NO DEMO PRICE SHOWN</small></div>}</article>)}</div>
         {visibleAssets.length === 0 && <div className="nx-empty">NO MATCHING INSTRUMENTS / CLEAR SEARCH OR CHANGE FILTER</div>}
-        <p className="nx-disclosure">Live mode aggregates public spot ticker streams from up to eleven exchanges: Binance, Coinbase, Kraken, OKX, Bybit, Gate.io, Bitget, MEXC, Bitfinex, KuCoin and WhiteBIT. Coverage varies by exchange and asset; the consensus uses only fresh quotes. NVIDIA, NASDAQ 100 and Gold are reference values until a licensed market-data provider is configured. Updates arrive whenever the exchange publishes a tick; they are not guaranteed to arrive exactly once per second. No account connection or trading is performed.</p>
+        <p className="nx-disclosure">Prices and percentage changes appear only after a valid exchange tick is received. Coverage varies by provider. Unverified prices, simulated charts and trading signals are not displayed.</p>
       </section>
-      <section id="analytics" className="nx-section">
-        <div className="nx-heading"><div><span>MARKET STRUCTURE</span><h2>Multi-channel analytics</h2></div><small>WINDOW / 100 SAMPLES</small></div>
-        <div className="nx-charts"><ChartPanel title="PRICE ACTION / SYNTHETIC" subtitle="INDEX 100.00" canvasRef={(el) => { chartRefs.current[0] = el; }}/><ChartPanel title="VOLUME DISTRIBUTION" subtitle="24H" canvasRef={(el) => { chartRefs.current[1] = el; }}/><ChartPanel title="VOLATILITY ENVELOPE" subtitle="ATR / DEMO" canvasRef={(el) => { chartRefs.current[2] = el; }}/></div>
-      </section>
-      <section id="flow" className="nx-section nx-flow-section">
-        <div className="nx-heading"><div><span>MARKET MICROSTRUCTURE</span><h2>Order flow & telemetry</h2></div><small>SIMULATED ACTIVITY</small></div>
-        <div className="nx-flow-grid"><div className="nx-terminal"><div className="nx-panel-head">TRANSACTION STREAM <span>PROCESSING</span></div><div className="nx-stream">{stream.map((row, i) => <div key={`${row}-${i}`}>{row}</div>)}</div></div><div className="nx-terminal"><div className="nx-panel-head">ORDER BOOK DEPTH / BTCUSDT <span>SIMULATED</span></div><OrderBook/></div></div>
+      <section id="network" className="nx-section">
+        <div className="nx-heading"><div><span>DATA INFRASTRUCTURE</span><h2>Exchange network</h2></div><small>11 PUBLIC ENDPOINTS CONFIGURED</small></div>
+        <div className="nx-network-list">{["BINANCE","COINBASE","KRAKEN","OKX","BYBIT","GATE.IO","BITGET","MEXC","BITFINEX","KUCOIN","WHITEBIT"].map(name => <div className="nx-network-item" key={name}><span className="nx-network-dot"/><b>{name}</b><small>PUBLIC WEBSOCKET</small></div>)}</div>
+        <p className="nx-disclosure">A configured endpoint is not necessarily connected or currently supplying data. The connection counter reports open WebSocket sessions; live instrument status appears only after valid quotes arrive. No account connection or trading is performed.</p>
       </section>
       {selectedAsset && <InstrumentDetail asset={selectedAsset} feed={feed} onClose={() => setSelectedAsset(null)}/>}
       <footer className="nx-footer"><span>NEXUS / MARKET INTELLIGENCE</span><span>NO EXECUTION · NO TRADING · NO FINANCIAL SIGNALS</span><span>LOCAL TIME IN UTC</span></footer>
@@ -523,7 +460,7 @@ function NexusHome() {
   );
 }
 
-function InstrumentDetail({ asset, feed, onClose }: { asset: Asset; feed: "demo" | "live"; onClose: () => void }) {
+function InstrumentDetail({ asset, feed, onClose }: { asset: Asset; feed: "live"; onClose: () => void }) {
   const [timeframe, setTimeframe] = useState("5m");
   const [candles, setCandles] = useState<Array<{ open: number; high: number; low: number; close: number; time: number }>>([]);
   const [status, setStatus] = useState("ILLUSTRATIVE CANDLE DATA");
@@ -532,20 +469,8 @@ function InstrumentDetail({ asset, feed, onClose }: { asset: Asset; feed: "demo"
   useEffect(() => {
     let active = true;
     const intervals: Record<string, string> = { "1m": "1m", "5m": "5m", "15m": "15m", "1h": "1h", "4h": "4h", "1d": "1d" };
-    const seed = asset.symbol.split("").reduce((n, c) => n + c.charCodeAt(0), 0) + timeframe.length * 31;
-    const makeDemo = () => {
-      let last = asset.price * .985;
-      return Array.from({ length: 72 }, (_, i) => {
-        const drift = Math.sin(i * .31 + seed) * .0022 + Math.cos(i * .12 + seed) * .0014 + (asset.change / 10000);
-        const open = last, close = Math.max(.0001, open * (1 + drift));
-        const high = Math.max(open, close) * (1 + .0008 + ((i + seed) % 5) * .00018);
-        const low = Math.min(open, close) * (1 - .0007 - ((i + seed) % 4) * .00016);
-        last = close;
-        return { open, high, low, close, time: Date.now() - (72 - i) * 300000 };
-      });
-    };
     const load = async () => {
-      if (feed === "live" && crypto) {
+      if (crypto) {
         try {
           const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${asset.symbol}&interval=${intervals[timeframe]}&limit=72`, { cache: "no-store" });
           if (!response.ok) throw new Error("Market endpoint unavailable");
@@ -554,9 +479,8 @@ function InstrumentDetail({ asset, feed, onClose }: { asset: Asset; feed: "demo"
           setCandles(rows.map((row) => ({ time: row[0], open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]) })));
           setStatus("BINANCE SPOT · LIVE CANDLES");
           return;
-        } catch { if (active) setStatus("LIVE CANDLES UNAVAILABLE · DEMO FALLBACK"); }
-      }
-      if (active) setCandles(makeDemo());
+        } catch { if (active) { setStatus("LIVE CANDLES UNAVAILABLE"); setCandles([]); } }
+      } else if (active) { setStatus("LIVE CANDLES UNAVAILABLE"); setCandles([]); }
     };
     void load();
     return () => { active = false; };
@@ -598,9 +522,9 @@ function InstrumentDetail({ asset, feed, onClose }: { asset: Asset; feed: "demo"
   return <div className="nx-detail-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="nx-detail" role="dialog" aria-modal="true" aria-label={`${asset.name} instrument chart`}>
       <header className="nx-detail-head"><div><span>INSTRUMENT TERMINAL / 01</span><h2>{asset.symbol}<small> / {asset.name}</small></h2></div><button className="nx-detail-close" onClick={onClose} aria-label="Close instrument chart">×</button></header>
-      <div className="nx-detail-quote"><div><span>LAST PRICE</span><strong>{asset.prefix ?? ""}{format(last?.close ?? asset.price)}</strong></div><div><span>24H CHANGE</span><strong className={asset.change < 0 ? "is-down" : "is-up"}>{asset.change > 0 ? "+" : ""}{asset.change.toFixed(2)}%</strong></div><div><span>SESSION HIGH</span><strong>{format(last?.high ?? asset.price)}</strong></div><div><span>SESSION LOW</span><strong>{format(last?.low ?? asset.price)}</strong></div></div>
+      <div className="nx-detail-quote"><div><span>LAST PRICE</span><strong>{last ? `${asset.prefix ?? ""}${format(last.close)}` : "—"}</strong></div><div><span>24H CHANGE</span><strong className={asset.change === undefined ? "" : asset.change < 0 ? "is-down" : "is-up"}>{asset.change === undefined ? "—" : `${asset.change > 0 ? "+" : ""}${asset.change.toFixed(2)}%`}</strong></div><div><span>SESSION HIGH</span><strong>{last ? format(last.high) : "—"}</strong></div><div><span>SESSION LOW</span><strong>{last ? format(last.low) : "—"}</strong></div></div>
       <div className="nx-detail-toolbar"><span>{status}</span><div>{["1m", "5m", "15m", "1h", "4h", "1d"].map((t) => <button key={t} className={timeframe === t ? "selected" : ""} onClick={() => setTimeframe(t)}>{t}</button>)}</div></div>
-      <div className="nx-detail-chart"><canvas key={timeframe} ref={canvasRef}/></div>
+      <div className="nx-detail-chart">{candles.length ? <canvas key={timeframe} ref={canvasRef}/> : <div className="nx-chart-empty">LIVE CANDLE DATA UNAVAILABLE</div>}</div>
       <div className="nx-detail-foot"><span>OHLC · CANDLESTICK VIEW</span><span>{crypto && feed === "live" ? "PUBLIC EXCHANGE DATA" : "SIMULATED DATA · NOT A QUOTE"}</span></div>
       <p className="nx-detail-note">Chart view is for interface testing and market visualization only. No orders can be placed and this is not investment advice.</p>
     </section>
@@ -609,7 +533,6 @@ function InstrumentDetail({ asset, feed, onClose }: { asset: Asset; feed: "demo"
 
 function Metric({ label, value, foot }: { label: string; value: string; foot: string }) { return <div className="nx-metric"><span>{label}</span><strong>{value}</strong><small>{foot}</small></div>; }
 function ChartPanel({ title, subtitle, canvasRef }: { title: string; subtitle: string; canvasRef: (el: HTMLCanvasElement | null) => void }) { return <div className="nx-chart"><div className="nx-panel-head">{title}<span>{subtitle}</span></div><canvas ref={canvasRef}/></div>; }
-function Sparkline({ seed }: { seed: number }) { const points = Array.from({ length: 28 }, (_, i) => { const y = 20 + Math.sin(i * .34 + seed) * 8 + Math.cos(i * .17 + seed) * 5; return `${i * 100 / 27},${y}`; }).join(" "); return <svg className="nx-spark" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polyline points={points} fill="none" className="nx-spark-line" strokeWidth="1.2" vectorEffect="non-scaling-stroke"/></svg>; }
-function OrderBook() { const rows = Array.from({ length: 9 }, (_, i) => ({ price: (87240 + (4 - i) * 12.5).toFixed(2), size: (0.14 + ((i * 17) % 31) / 17).toFixed(3), total: (21.4 + i * 8.7).toFixed(1) })); return <div className="nx-book"><div className="nx-book-head"><span>PRICE (USD)</span><span>SIZE</span><span>TOTAL</span></div>{rows.map((row, i) => <div className={i < 4 ? "nx-book-row bid" : "nx-book-row ask"} key={row.price}><span>{row.price}</span><span>{row.size}</span><span>{row.total}K</span></div>)}</div>; }
+
 
 export default function NexusApp() { return <NexusHome />; }
