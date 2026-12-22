@@ -45,9 +45,9 @@ function NexusHome() {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let raf = 0, last = 0, visible = !document.hidden, width = 1, height = 1;
     const mobile = window.innerWidth < 700;
-    const nodeCount = mobile ? 420 : 680;
-    const ringCount = mobile ? 3 : 4;
-    const ringSteps = mobile ? 88 : 116;
+    const nodeCount = mobile ? 360 : 560;
+    const ringCount = mobile ? 2 : 3;
+    const ringSteps = mobile ? 72 : 96;
     const nodes = Array.from({ length: nodeCount }, (_, i) => {
       const y = 1 - 2 * (i + .5) / nodeCount;
       const r = Math.sqrt(Math.max(0, 1 - y * y));
@@ -57,8 +57,8 @@ function NexusHome() {
     const rings = Array.from({ length: ringCount }, (_, ring) =>
       Array.from({ length: ringSteps }, (_, i) => {
         const a = i / ringSteps * Math.PI * 2;
-        const major = .57 + ring * .075;
-        const minor = .075 + (ring % 2) * .018;
+        const major = .72 + ring * .055;
+        const minor = .045 + (ring % 2) * .012;
         return { x: Math.cos(a) * major, y: Math.sin(a) * minor, z: Math.sin(a) * major, phase: ring * .8 };
       })
     );
@@ -70,7 +70,7 @@ function NexusHome() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     const draw = (now = 0) => {
-      if (now - last < 40 && visible && !motion.matches) { raf = requestAnimationFrame(draw); return; }
+      if (now - last < 33 && visible && !motion.matches) { raf = requestAnimationFrame(draw); return; }
       last = now; ctx.clearRect(0, 0, width, height);
       const radius = Math.min(width, height) * .43;
       const spin = motion.matches ? .35 : now * .00012;
@@ -83,11 +83,11 @@ function NexusHome() {
         return { x: width / 2 + x * radius * k, y: height / 2 + y * radius * k, depth: (z + 1) / 2 };
       };
       ctx.save(); ctx.globalCompositeOperation = "lighter";
-      const dots = nodes.map(project).sort((a,b) => a.depth - b.depth);
+      const dots = nodes.map(project);
       dots.forEach((p, i) => {
         ctx.beginPath(); ctx.arc(p.x, p.y, (i % 11 === 0 ? 1.35 : .62) + p.depth * .55, 0, Math.PI * 2);
         ctx.fillStyle = "rgba(218,174,255," + (.2 + p.depth * .72) + ")";
-        ctx.shadowBlur = p.depth * 5; ctx.shadowColor = "rgba(181,91,255,.8)"; ctx.fill();
+        ctx.fill();
       });
       rings.forEach((ring, index) => {
         const angle = spin * (index % 2 ? -1.25 : 1.05) + index * .72;
@@ -96,7 +96,7 @@ function NexusHome() {
           const q = project({ x: p.x * rc - p.z * rs, y: p.y, z: p.x * rs + p.z * rc });
           ctx.beginPath(); ctx.arc(q.x, q.y, .55 + q.depth * .75, 0, Math.PI * 2);
           ctx.fillStyle = "rgba(202,145,255," + (.18 + q.depth * .7) + ")";
-          ctx.shadowBlur = 3 + q.depth * 5; ctx.shadowColor = "rgba(184,102,255,.9)"; ctx.fill();
+          ctx.fill();
         });
       });
       ctx.restore();
