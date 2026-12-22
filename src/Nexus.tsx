@@ -30,6 +30,7 @@ function NexusHome() {
   const [lastUpdated, setLastUpdated] = useState("DEMO VALUES · NOT LIVE");
   const heroRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const coreCanvasRef = useRef<HTMLCanvasElement>(null);
   const chartRefs = useRef<Array<HTMLCanvasElement | null>>([]);
   useEffect(() => {
     const update = () => setClock("UTC " + new Date().toISOString().slice(11, 19));
@@ -114,6 +115,61 @@ function NexusHome() {
       window.removeEventListener("resize", resize);
       reduceMotion.removeEventListener("change", restart);
     };
+  }, []);
+  useEffect(() => {
+    const canvas = coreCanvasRef.current;
+    const host = canvas?.parentElement;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !host || !ctx) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const points = Array.from({ length: 620 }, (_, i) => {
+      const y = 1 - (i / 619) * 2;
+      const radius = Math.sqrt(1 - y * y);
+      const angle = Math.PI * (3 - Math.sqrt(5)) * i;
+      return { x: Math.cos(angle) * radius, y, z: Math.sin(angle) * radius, size: 0.55 + ((i * 17) % 7) * 0.13 };
+    });
+    let angle = 0, raf = 0, visible = !document.hidden, width = 0, height = 0;
+    const resize = () => {
+      const rect = host.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      width = rect.width; height = rect.height;
+      canvas.width = Math.max(1, Math.round(width * dpr));
+      canvas.height = Math.max(1, Math.round(height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    const draw = () => {
+      ctx.clearRect(0, 0, width, height);
+      const radius = Math.min(width, height) * 0.405;
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      const projected = points.map((p) => {
+        const x = p.x * cos - p.z * sin;
+        const z = p.x * sin + p.z * cos;
+        const perspective = 3.1 / (3.1 - z * 0.48);
+        return { x: width / 2 + x * radius * perspective, y: height / 2 + p.y * radius * perspective, z, size: p.size * perspective };
+      }).sort((a, b) => a.z - b.z);
+      const glow = ctx.createRadialGradient(width/2,height/2,0,width/2,height/2,radius*1.2);
+      glow.addColorStop(0,"rgba(150,55,210,.16)"); glow.addColorStop(.65,"rgba(100,30,150,.08)"); glow.addColorStop(1,"rgba(20,5,35,0)");
+      ctx.fillStyle=glow;ctx.beginPath();ctx.arc(width/2,height/2,radius*1.2,0,Math.PI*2);ctx.fill();
+      projected.forEach((p) => {
+        const alpha = 0.3 + ((p.z + 1) / 2) * 0.68;
+        ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+        ctx.fillStyle = "rgba(221,170,255," + alpha.toFixed(2) + ")";
+        ctx.shadowBlur = p.z > 0.25 ? 7 : 2;
+        ctx.shadowColor = "#b84cff";
+        ctx.fill();
+      });
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle="rgba(202,135,255,.42)";ctx.lineWidth=1;
+      ctx.beginPath();ctx.arc(width/2,height/2,radius*1.035,0,Math.PI*2);ctx.stroke();
+      if (visible && !reduceMotion.matches) { angle += 0.0028; raf = window.requestAnimationFrame(draw); }
+    };
+    const restart = () => { window.cancelAnimationFrame(raf); draw(); };
+    const onVisibility = () => { visible = !document.hidden; restart(); };
+    const observer = new ResizeObserver(() => { resize(); restart(); });
+    resize(); observer.observe(host); restart();
+    document.addEventListener("visibilitychange",onVisibility);
+    reduceMotion.addEventListener("change",restart);
+    return () => { window.cancelAnimationFrame(raf);observer.disconnect();document.removeEventListener("visibilitychange",onVisibility);reduceMotion.removeEventListener("change",restart); };
   }, []);
   useEffect(() => {
     const drawChart = (canvas: HTMLCanvasElement | null, mode: number) => {
@@ -343,7 +399,7 @@ function NexusHome() {
         <div className="nx-cross nx-cross-h" /><div className="nx-cross nx-cross-v" />
         <div className="nx-hero-meta nx-meta-left">CORE VECTOR<br/><b>X +0.742 / Y -0.184</b><br/>FIELD DENSITY <b>084.2%</b></div>
         <div className="nx-hero-meta nx-meta-right">ORBITAL MODE<br/><b>ACTIVE / 360°</b><br/>CHANNELS <b>08 / 08</b></div>
-        <div className="nx-reactor" aria-label="Animated circular market core"><div className="nx-orbit nx-orbit-a"/><div className="nx-orbit nx-orbit-b"/><div className="nx-orbit nx-orbit-c"/><div className="nx-orbit nx-orbit-d"/><div className="nx-reactor-center"><span>GLOBAL INDEX</span><strong>∞</strong><span>MARKET CORE</span><small>SYNC <b>SIMULATED</b></small></div></div>
+        <div className="nx-reactor" aria-label="Animated circular market core"><canvas ref={coreCanvasRef} className="nx-core-sphere" aria-hidden="true"/><div className="nx-orbit nx-orbit-a"/><div className="nx-orbit nx-orbit-b"/><div className="nx-orbit nx-orbit-c"/><div className="nx-orbit nx-orbit-d"/><div className="nx-reactor-center"><span>GLOBAL INDEX</span><strong>∞</strong><span>MARKET CORE</span><small>SYNC <b>SIMULATED</b></small></div></div>
         <div className="nx-hero-meta nx-meta-bottom-left">PARTICLE FIELD / <b>ACTIVE</b><br/>RENDER MODE <b>ADAPTIVE</b></div>
         <div className="nx-hero-meta nx-meta-bottom-right">CORE STATUS<br/><b>STABLE / NOMINAL</b><br/>TELEMETRY <b>VISUAL DEMO</b></div>
         <div className="nx-hero-title"><span>THE MARKET, IN MOTION.</span><h1>See the signal<br/>inside the noise.</h1><p>A monochrome command view of global markets, momentum and flow.</p></div>
