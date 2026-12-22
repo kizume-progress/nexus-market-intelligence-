@@ -128,3 +128,59 @@ html,body{background:radial-gradient(ellipse at 50% 0%,#1b0b2b 0%,#08040e 42%,#0
 @media(max-width:700px){.nx-market-tools{align-items:stretch}.nx-search{flex-basis:100%;min-width:0}.nx-filter-tabs{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.nx-filter-tabs button{padding:9px 3px;font-size:7px}.nx-update-label{margin-left:0;width:100%}.nx-watch-toggle{top:7px;right:7px}}
 @media(max-width:390px){.nx-filter-tabs button{font-size:6px;letter-spacing:0}.nx-market-tools{gap:7px}}
 @media(prefers-reduced-motion:reduce){.nx-filter-tabs button,.nx-watch-toggle{transition:none}}
+
+
+/* NEXUS 2.5 — stability, accessibility and responsive polish */
+:root{color-scheme:dark;scroll-behavior:smooth}
+html{scroll-padding-top:18px}
+body{min-width:320px;overflow-x:hidden}
+button,input{font:inherit}
+button{touch-action:manipulation}
+button:focus-visible,a:focus-visible,input:focus-visible,[role="button"]:focus-visible{outline:2px solid #e1a1ff;outline-offset:3px}
+.nx-shell{padding-inline:0}
+.nx-topbar{position:relative}
+.nx-top-status{max-width:48%;white-space:nowrap}
+.nx-top-status time{font-variant-numeric:tabular-nums}
+.nx-hero{overflow:hidden;border:1px solid #48265d;min-height:520px}
+.nx-hero-shade{pointer-events:none}
+.nx-reactor{transform:translate(-50%,-50%);will-change:transform}
+.nx-orbit{will-change:transform}
+.nx-particles{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.nx-hero-title p{max-width:520px}
+.nx-section{scroll-margin-top:22px}
+.nx-assets{align-items:stretch}
+.nx-asset{min-height:170px}
+.nx-asset-interactive{user-select:none}
+.nx-watch-toggle{touch-action:manipulation}
+.nx-detail{overscroll-behavior:contain}
+.nx-detail-chart{position:relative;overflow:hidden}
+.nx-detail-chart canvas{touch-action:pan-y}
+.nx-stream{scrollbar-width:thin;scrollbar-color:#743c91 transparent}
+.nx-disclosure{color:#b39ac2}
+.nx-update-label{overflow-wrap:anywhere}
+@media(max-width:700px){
+ .nx-shell{width:calc(100% - 20px)}
+ .nx-top-status{max-width:46%;overflow:hidden;text-overflow:ellipsis}
+ .nx-hero{min-height:480px}
+ .nx-reactor{top:40%;width:min(64vw,250px);height:min(64vw,250px)}
+ .nx-hero-title{bottom:8%;z-index:5}
+ .nx-assets{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .nx-asset{min-height:158px}
+ .nx-detail-backdrop{overscroll-behavior:contain}
+}
+@media(max-width:360px){
+ .nx-brand{gap:7px}.nx-brand small{letter-spacing:.5px}
+ .nx-top-status{font-size:6px}
+ .nx-hero-title h1{font-size:33px}
+ .nx-hero-meta{font-size:6px;letter-spacing:.2px}
+ .nx-assets{grid-template-columns:1fr}
+ .nx-asset{min-height:145px}
+}
+@media(hover:none){
+ .nx-asset:hover,.nx-metric:hover,.nx-chart:hover,.nx-terminal:hover{transform:none}
+ .nx-asset-interactive:after{opacity:1}
+}
+@media(prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto}
+ *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
