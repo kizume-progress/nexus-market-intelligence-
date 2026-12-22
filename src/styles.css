@@ -400,3 +400,25 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role="button"]:focus-v
  .nx-shell:before{opacity:.12}
  .nx-detail-chart canvas{animation:none}
 }
+
+
+/* NEXUS 3.0 — orbital particle-core atmosphere */
+.nx-reactor{isolation:isolate;filter:drop-shadow(0 0 34px #a83de866)}
+.nx-core-sphere{z-index:2;mix-blend-mode:screen;opacity:.98;pointer-events:none}
+.nx-reactor > .nx-orbit{border-width:1px;opacity:.76;mix-blend-mode:screen}
+.nx-reactor > .nx-orbit-a{transform:rotateX(68deg) rotateZ(-18deg);border-color:#e2b0ff88;box-shadow:0 0 20px #bd5cff33,inset 0 0 18px #bd5cff18}
+.nx-reactor > .nx-orbit-b{transform:rotateY(66deg) rotateZ(22deg);border-color:#9e52d988}
+.nx-reactor > .nx-orbit-c{transform:rotateX(74deg) rotateZ(62deg);border-color:#f0caff77}
+.nx-reactor > .nx-orbit-d{transform:rotateY(72deg) rotateZ(-38deg);border-color:#853ab788}
+.nx-reactor-center{z-index:4;text-shadow:0 0 18px #bd5cff55}
+.nx-reactor-center strong{filter:drop-shadow(0 0 10px #bd5cff88)}
+.nx-hero{overflow:hidden}
+.nx-hero:after{background:radial-gradient(ellipse at 50% 42%,transparent 0 17%,#08020d16 45%,#07030de0 100%)}
+@media(max-width:700px){
+ .nx-reactor{width:min(76vw,310px);height:min(76vw,310px)}
+ .nx-core-sphere{opacity:.92}
+}
+@media(prefers-reduced-motion:reduce){
+ .nx-core-sphere{opacity:.72}
+ .nx-reactor > .nx-orbit{animation:none!important}
+}
