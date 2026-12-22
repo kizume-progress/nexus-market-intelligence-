@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-type Asset = { symbol: string; name: string; price: number; change: number; live: boolean; prefix?: string };
+type Asset = { symbol: string; name: string; price: number; change: number; live: boolean; prefix?: string; direction?: "up" | "down" };
 const initialAssets: Asset[] = [
   { symbol: "NVDA", name: "NVIDIA", price: 142.84, change: 2.48, live: false, prefix: "$" },
   { symbol: "NDX", name: "NASDAQ 100", price: 24182.42, change: 0.82, live: false },
@@ -74,9 +74,11 @@ function NexusHome() {
       const consensus = sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
       const changes = fresh.map(([, q]) => q.change).filter((v): v is number => v !== undefined);
       const change = changes.length ? changes.reduce((sum, value) => sum + value, 0) / changes.length : undefined;
-      setAssets(current => current.map(asset => asset.symbol === symbol
-        ? { ...asset, price: consensus, ...(change === undefined ? {} : { change }), live: true }
-        : asset));
+      setAssets(current => current.map(asset => {
+        if (asset.symbol !== symbol) return asset;
+        const direction = consensus > asset.price ? "up" : consensus < asset.price ? "down" : asset.direction;
+        return { ...asset, price: consensus, direction, ...(change === undefined ? {} : { change }), live: true };
+      }));
       latestTick.set(source, Date.now());
       setLastUpdated("9-EXCHANGE CONSENSUS · " + new Date().toLocaleTimeString());
     };
@@ -455,7 +457,7 @@ function NexusHome() {
       <section id="markets" className="nx-section">
         <div className="nx-heading"><div><span>MARKET COVERAGE</span><h2>Asset surveillance</h2></div><div className="nx-feed-controls"><button className={feed === "demo" ? "selected" : ""} onClick={() => { setFeed("demo"); setFeedState("DEMO DATA · LOCAL"); setLastUpdated("DEMO VALUES · NOT LIVE"); }}>DEMO FEED</button><button className={feed === "live" ? "selected" : ""} onClick={() => setFeed("live")}>MULTI-EXCHANGE LIVE</button></div></div>
         <div className="nx-market-tools"><label className="nx-search"><span>⌕</span><input id="nx-market-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search instruments or symbols…" aria-label="Search market instruments"/><kbd>/</kbd></label><div className="nx-filter-tabs" aria-label="Filter instruments">{(["ALL", "WATCHLIST", "CRYPTO", "TRADITIONAL"] as const).map((filter) => <button key={filter} className={marketFilter === filter ? "selected" : ""} onClick={() => setMarketFilter(filter)}>{filter}{filter === "WATCHLIST" ? ` · ${watchlist.length}` : ""}</button>)}</div><small className="nx-update-label">{lastUpdated}</small></div>
-        <div className="nx-assets">{visibleAssets.map((asset) => <article className="nx-asset nx-asset-interactive" key={asset.symbol} role="button" tabIndex={0} aria-label={`Open ${asset.name} chart`} onClick={() => setSelectedAsset(asset)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedAsset(asset); } }}><button className={`nx-watch-toggle ${watchlist.includes(asset.symbol) ? "active" : ""}`} aria-label={`${watchlist.includes(asset.symbol) ? "Remove from" : "Add to"} watchlist`} title="Toggle watchlist" onClick={(event) => { event.stopPropagation(); setWatchlist((current) => current.includes(asset.symbol) ? current.filter((symbol) => symbol !== asset.symbol) : [...current, asset.symbol]); }}>★</button><div className="nx-asset-top"><span>{asset.symbol}</span><small>{asset.name}</small></div><strong>{asset.prefix ?? ""}{format(asset.price)}</strong><div className={asset.change < 0 ? "nx-change is-down" : "nx-change is-up"}>{asset.change > 0 ? "+" : ""}{asset.change.toFixed(2)}% <span>{asset.change >= 0 ? "▲" : "▼"}</span><small>{asset.live && feed === "live" ? "LIVE · STREAM" : "REFERENCE"}</small></div><Sparkline seed={asset.symbol.length + asset.price % 9}/></article>)}</div>
+        <div className="nx-assets">{visibleAssets.map((asset) => <article className="nx-asset nx-asset-interactive" key={asset.symbol} role="button" tabIndex={0} aria-label={`Open ${asset.name} chart`} onClick={() => setSelectedAsset(asset)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedAsset(asset); } }}><button className={`nx-watch-toggle ${watchlist.includes(asset.symbol) ? "active" : ""}`} aria-label={`${watchlist.includes(asset.symbol) ? "Remove from" : "Add to"} watchlist`} title="Toggle watchlist" onClick={(event) => { event.stopPropagation(); setWatchlist((current) => current.includes(asset.symbol) ? current.filter((symbol) => symbol !== asset.symbol) : [...current, asset.symbol]); }}>★</button><div className="nx-asset-top"><span>{asset.symbol}</span><small>{asset.name}</small></div><strong key={asset.price} className={"nx-price-tick " + (asset.direction === "up" ? "tick-up" : asset.direction === "down" ? "tick-down" : "")}>{asset.prefix ?? ""}{format(asset.price)}</strong><div className={asset.change < 0 ? "nx-change is-down" : "nx-change is-up"}>{asset.change > 0 ? "+" : ""}{asset.change.toFixed(2)}% <span>{asset.change >= 0 ? "▲" : "▼"}</span><small>{asset.live && feed === "live" ? "LIVE · STREAM" : "REFERENCE"}</small></div><Sparkline seed={asset.symbol.length + asset.price % 9}/></article>)}</div>
         {visibleAssets.length === 0 && <div className="nx-empty">NO MATCHING INSTRUMENTS / CLEAR SEARCH OR CHANGE FILTER</div>}
         <p className="nx-disclosure">Live mode aggregates public spot ticker/trade streams from up to nine exchanges: Binance, Coinbase, Kraken, OKX, Bybit, Gate.io, Bitget, MEXC and Bitfinex. Coverage varies by exchange and asset; the consensus uses only fresh quotes. NVIDIA, NASDAQ 100 and Gold are reference values until a licensed market-data provider is configured. Updates arrive whenever the exchange publishes a tick; they are not guaranteed to arrive exactly once per second. No account connection or trading is performed.</p>
       </section>
