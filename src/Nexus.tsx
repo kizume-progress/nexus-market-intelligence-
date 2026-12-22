@@ -38,6 +38,7 @@ function NexusHome() {
     const id = window.setInterval(update, 1000);
     return () => window.clearInterval(id);
   }, []);
+
   useEffect(() => {
     if (feed === "demo") {
       setFeedState("DEMO DATA · LOCAL");
@@ -45,12 +46,13 @@ function NexusHome() {
       return;
     }
     let active = true;
+    const controller = new AbortController();
     const load = async () => {
       setFeedState("CONNECTING · BINANCE");
       try {
         const symbols = encodeURIComponent(JSON.stringify(["BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT"]));
-        const response = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbols=${symbols}`, { cache: "no-store" });
-        if (!response.ok) throw new Error(`Exchange returned ${response.status}`);
+        const response = await fetch("https://api.binance.com/api/v3/ticker/24hr?symbols=" + symbols, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error("Exchange returned " + response.status);
         const rows = await response.json() as Array<{symbol:string;lastPrice:string;priceChangePercent:string}>;
         if (!active || !Array.isArray(rows)) return;
         setAssets((current) => current.map((asset) => {
@@ -59,79 +61,78 @@ function NexusHome() {
         }));
         setFeedState("LIVE · BINANCE SPOT");
         setLastUpdated("LIVE DATA · " + new Date().toLocaleTimeString());
-      } catch {
-        if (active) { setFeedState("LIVE FEED · OFFLINE"); setLastUpdated("CONNECTION FAILED · CHECK NETWORK"); }
+      } catch (error) {
+        if (active && !(error instanceof DOMException && error.name === "AbortError")) {
+          setFeedState("LIVE FEED · OFFLINE");
+          setLastUpdated("CONNECTION FAILED · CHECK NETWORK");
+        }
       }
     };
     void load();
     const id = window.setInterval(load, 30000);
-    return () => { active = false; window.clearInterval(id); };
+    return () => { active = false; controller.abort(); window.clearInterval(id); };
   }, [feed]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     const host = heroRef.current;
-    if (!canvas || !host) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !host || !ctx) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0, raf = 0, visible = !document.hidden;
     const resize = () => {
       const rect = host.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       canvas.width = Math.max(1, Math.round(rect.width * dpr));
       canvas.height = Math.max(1, Math.round(rect.height * dpr));
-      canvas.style.width = rect.width + "px";
-      canvas.style.height = rect.height + "px";
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     const draw = () => {
-      if (!visible || reduceMotion.matches) return;
       const w = host.clientWidth, h = host.clientHeight;
       ctx.clearRect(0, 0, w, h);
-      for (let i = 0; i < 48; i++) {
-        const x = (i * 137.5 + frame * (i % 3 + 0.12)) % Math.max(1, w);
-        const y = (i * 71.7 + Math.sin(frame * 0.012 + i) * 22) % Math.max(1, h);
-        ctx.beginPath();
-        ctx.arc(x, y, i % 7 === 0 ? 1.5 : 0.7, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(205,145,255," + (0.13 + (i % 5) * 0.065) + ")";
-        ctx.fill();
+      for (let i = 0; i < 42; i++) {
+        const x = (i * 137.5 + frame * (i % 3 + .12)) % Math.max(1, w);
+        const y = (i * 71.7 + Math.sin(frame * .012 + i) * 22) % Math.max(1, h);
+        ctx.beginPath(); ctx.arc(x, y, i % 7 === 0 ? 1.4 : .65, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(205,145,255," + (.13 + (i % 5) * .065) + ")"; ctx.fill();
       }
       frame++;
-      raf = window.requestAnimationFrame(draw);
+      if (visible && !motion.matches) raf = window.requestAnimationFrame(draw);
     };
     const restart = () => {
       window.cancelAnimationFrame(raf);
-      if (visible && !reduceMotion.matches) raf = window.requestAnimationFrame(draw);
+      if (visible && !motion.matches) raf = window.requestAnimationFrame(draw);
       else ctx.clearRect(0, 0, host.clientWidth, host.clientHeight);
     };
     const onVisibility = () => { visible = !document.hidden; restart(); };
     resize(); restart();
-    document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("resize", resize);
-    reduceMotion.addEventListener("change", restart);
+    document.addEventListener("visibilitychange", onVisibility);
+    motion.addEventListener("change", restart);
     return () => {
       window.cancelAnimationFrame(raf);
-      document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("resize", resize);
-      reduceMotion.removeEventListener("change", restart);
+      document.removeEventListener("visibilitychange", onVisibility);
+      motion.removeEventListener("change", restart);
     };
   }, []);
+
   useEffect(() => {
     const canvas = coreCanvasRef.current;
     const host = canvas?.parentElement;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !host || !ctx) return;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const points = Array.from({ length: 620 }, (_, i) => {
-      const y = 1 - (i / 619) * 2;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const points = Array.from({ length: 480 }, (_, i) => {
+      const y = 1 - (i / 479) * 2;
       const radius = Math.sqrt(1 - y * y);
-      const angle = Math.PI * (3 - Math.sqrt(5)) * i;
-      return { x: Math.cos(angle) * radius, y, z: Math.sin(angle) * radius, size: 0.55 + ((i * 17) % 7) * 0.13 };
+      const theta = Math.PI * (3 - Math.sqrt(5)) * i;
+      return { x: Math.cos(theta) * radius, y, z: Math.sin(theta) * radius, size: .55 + ((i * 17) % 7) * .12 };
     });
     let angle = 0, raf = 0, visible = !document.hidden, width = 0, height = 0;
     const resize = () => {
       const rect = host.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
       width = rect.width; height = rect.height;
       canvas.width = Math.max(1, Math.round(width * dpr));
       canvas.height = Math.max(1, Math.round(height * dpr));
@@ -139,70 +140,40 @@ function NexusHome() {
     };
     const draw = () => {
       ctx.clearRect(0, 0, width, height);
-      const radius = Math.min(width, height) * 0.405;
-      const cos = Math.cos(angle), sin = Math.sin(angle);
-      const projected = points.map((p) => {
-        const x = p.x * cos - p.z * sin;
-        const z = p.x * sin + p.z * cos;
-        const perspective = 3.1 / (3.1 - z * 0.48);
-        return { x: width / 2 + x * radius * perspective, y: height / 2 + p.y * radius * perspective, z, size: p.size * perspective };
-      }).sort((a, b) => a.z - b.z);
-      const glow = ctx.createRadialGradient(width/2,height/2,0,width/2,height/2,radius*1.2);
-      glow.addColorStop(0,"rgba(150,55,210,.16)"); glow.addColorStop(.65,"rgba(100,30,150,.08)"); glow.addColorStop(1,"rgba(20,5,35,0)");
-      ctx.fillStyle=glow;ctx.beginPath();ctx.arc(width/2,height/2,radius*1.2,0,Math.PI*2);ctx.fill();
-      projected.forEach((p) => {
-        const alpha = 0.3 + ((p.z + 1) / 2) * 0.68;
-        ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+      const radius = Math.min(width, height) * .405;
+      const cosine = Math.cos(angle), sine = Math.sin(angle);
+      for (const p of points) {
+        const x = p.x * cosine - p.z * sine;
+        const z = p.x * sine + p.z * cosine;
+        const perspective = 3.1 / (3.1 - z * .48);
+        const px = width / 2 + x * radius * perspective;
+        const py = height / 2 + p.y * radius * perspective;
+        const alpha = .28 + ((z + 1) / 2) * .7;
+        ctx.beginPath(); ctx.arc(px, py, p.size * perspective, 0, Math.PI * 2);
         ctx.fillStyle = "rgba(221,170,255," + alpha.toFixed(2) + ")";
-        ctx.shadowBlur = p.z > 0.25 ? 7 : 2;
+        ctx.shadowBlur = z > .25 ? 5 : 1;
         ctx.shadowColor = "#b84cff";
         ctx.fill();
-      });
+      }
       ctx.shadowBlur = 0;
-      ctx.strokeStyle="rgba(202,135,255,.42)";ctx.lineWidth=1;
-      ctx.beginPath();ctx.arc(width/2,height/2,radius*1.035,0,Math.PI*2);ctx.stroke();
-      if (visible && !reduceMotion.matches) { angle += 0.0028; raf = window.requestAnimationFrame(draw); }
+      ctx.strokeStyle = "rgba(202,135,255,.5)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(width / 2, height / 2, radius * 1.035, 0, Math.PI * 2); ctx.stroke();
+      if (visible && !motion.matches) { angle += .0024; raf = window.requestAnimationFrame(draw); }
     };
     const restart = () => { window.cancelAnimationFrame(raf); draw(); };
-    const onVisibility = () => { visible = !document.hidden; restart(); };
     const observer = new ResizeObserver(() => { resize(); restart(); });
+    const onVisibility = () => { visible = !document.hidden; restart(); };
     resize(); observer.observe(host); restart();
-    document.addEventListener("visibilitychange",onVisibility);
-    reduceMotion.addEventListener("change",restart);
-    return () => { window.cancelAnimationFrame(raf);observer.disconnect();document.removeEventListener("visibilitychange",onVisibility);reduceMotion.removeEventListener("change",restart); };
-  }, []);
-  useEffect(() => {
-    const drawChart = (canvas: HTMLCanvasElement | null, mode: number) => {
-      if (!canvas) return;
-      const rect = canvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.width = Math.round(rect.width * dpr);
-      canvas.height = Math.round(rect.height * dpr);
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const w = rect.width, h = rect.height;
-      ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = "rgba(180,150,220,.14)";
-      for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(0, h * i / 5); ctx.lineTo(w, h * i / 5); ctx.stroke(); }
-      ctx.beginPath();
-      for (let i = 0; i < 100; i++) {
-        const x = i / 99 * w;
-        const value = 0.5 + Math.sin(i * 0.11 + mode) * 0.15 + Math.cos(i * 0.037 + mode) * 0.1 + Math.sin(i * 0.29) * 0.035;
-        const y = h * (1 - value);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.strokeStyle = mode === 1 ? "mediumorchid" : "violet";
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
+    document.addEventListener("visibilitychange", onVisibility);
+    motion.addEventListener("change", restart);
+    return () => {
+      window.cancelAnimationFrame(raf); observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+      motion.removeEventListener("change", restart);
     };
-    const render = () => chartRefs.current.forEach((canvas, index) => drawChart(canvas, index));
-    render();
-    const id = window.setInterval(render, 4200);
-    window.addEventListener("resize", render);
-    return () => { window.clearInterval(id); window.removeEventListener("resize", render); };
   }, []);
+
   useEffect(() => {
     const drawChart = (canvas: HTMLCanvasElement | null, mode: number) => {
       if (!canvas) return;
@@ -221,13 +192,12 @@ function NexusHome() {
       ctx.beginPath();
       for (let i = 0; i < 100; i++) {
         const x = i / 99 * w;
-        const value = 0.5 + Math.sin(i * 0.11 + mode) * 0.15 + Math.cos(i * 0.037 + mode) * 0.1 + Math.sin(i * 0.29) * 0.035;
+        const value = .5 + Math.sin(i * .11 + mode) * .15 + Math.cos(i * .037 + mode) * .1 + Math.sin(i * .29) * .035;
         const y = h * (1 - value);
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
       ctx.strokeStyle = mode === 1 ? "#c56cff" : "#d99aff";
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
+      ctx.lineWidth = 1.4; ctx.stroke();
     };
     const render = () => chartRefs.current.forEach((canvas, index) => drawChart(canvas, index));
     render();
@@ -237,122 +207,6 @@ function NexusHome() {
       return observer;
     });
     return () => observers.forEach((observer) => observer.disconnect());
-  }, []);
-  useEffect(() => {
-    const update = () => setClock("UTC " + new Date().toISOString().slice(11, 19));
-    update();
-    const id = window.setInterval(update, 1000);
-    return () => window.clearInterval(id);
-  }, []);
-  useEffect(() => {
-    if (feed === "demo") {
-      setFeedState("DEMO DATA · LOCAL");
-      setLastUpdated("DEMO VALUES · NOT LIVE");
-      return;
-    }
-    let active = true;
-    const load = async () => {
-      setFeedState("CONNECTING · BINANCE");
-      try {
-        const symbols = encodeURIComponent(JSON.stringify(["BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT"]));
-        const response = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbols=${symbols}`, { cache: "no-store" });
-        if (!response.ok) throw new Error(`Exchange returned ${response.status}`);
-        const rows = await response.json() as Array<{symbol:string;lastPrice:string;priceChangePercent:string}>;
-        if (!active || !Array.isArray(rows)) return;
-        setAssets((current) => current.map((asset) => {
-          const row = rows.find((item) => item.symbol === asset.symbol);
-          return row ? { ...asset, price: Number(row.lastPrice), change: Number(row.priceChangePercent) } : asset;
-        }));
-        setFeedState("LIVE · BINANCE SPOT");
-        setLastUpdated("LIVE DATA · " + new Date().toLocaleTimeString());
-      } catch {
-        if (active) { setFeedState("LIVE FEED · OFFLINE"); setLastUpdated("CONNECTION FAILED · CHECK NETWORK"); }
-      }
-    };
-    void load();
-    const id = window.setInterval(load, 30000);
-    return () => { active = false; window.clearInterval(id); };
-  }, [feed]);
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const host = heroRef.current;
-    if (!canvas || !host) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let frame = 0, raf = 0, visible = !document.hidden;
-    const resize = () => {
-      const rect = host.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
-      canvas.width = Math.max(1, Math.round(rect.width * dpr));
-      canvas.height = Math.max(1, Math.round(rect.height * dpr));
-      canvas.style.width = rect.width + "px";
-      canvas.style.height = rect.height + "px";
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    const draw = () => {
-      if (!visible || reduceMotion.matches) return;
-      const w = host.clientWidth, h = host.clientHeight;
-      ctx.clearRect(0, 0, w, h);
-      for (let i = 0; i < 48; i++) {
-        const x = (i * 137.5 + frame * (i % 3 + 0.12)) % Math.max(1, w);
-        const y = (i * 71.7 + Math.sin(frame * 0.012 + i) * 22) % Math.max(1, h);
-        ctx.beginPath();
-        ctx.arc(x, y, i % 7 === 0 ? 1.5 : 0.7, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(205,145,255," + (0.13 + (i % 5) * 0.065) + ")";
-        ctx.fill();
-      }
-      frame++;
-      raf = window.requestAnimationFrame(draw);
-    };
-    const restart = () => {
-      window.cancelAnimationFrame(raf);
-      if (visible && !reduceMotion.matches) raf = window.requestAnimationFrame(draw);
-      else ctx.clearRect(0, 0, host.clientWidth, host.clientHeight);
-    };
-    const onVisibility = () => { visible = !document.hidden; restart(); };
-    resize(); restart();
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("resize", resize);
-    reduceMotion.addEventListener("change", restart);
-    return () => {
-      window.cancelAnimationFrame(raf);
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("resize", resize);
-      reduceMotion.removeEventListener("change", restart);
-    };
-  }, []);
-  useEffect(() => {
-    const drawChart = (canvas: HTMLCanvasElement | null, mode: number) => {
-      if (!canvas) return;
-      const rect = canvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.width = Math.round(rect.width * dpr);
-      canvas.height = Math.round(rect.height * dpr);
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const w = rect.width, h = rect.height;
-      ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = "rgba(180,150,220,.14)";
-      for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(0, h * i / 5); ctx.lineTo(w, h * i / 5); ctx.stroke(); }
-      ctx.beginPath();
-      for (let i = 0; i < 100; i++) {
-        const x = i / 99 * w;
-        const value = 0.5 + Math.sin(i * 0.11 + mode) * 0.15 + Math.cos(i * 0.037 + mode) * 0.1 + Math.sin(i * 0.29) * 0.035;
-        const y = h * (1 - value);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.strokeStyle = mode === 1 ? "mediumorchid" : "violet";
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-    };
-    const render = () => chartRefs.current.forEach((canvas, index) => drawChart(canvas, index));
-    render();
-    const id = window.setInterval(render, 4200);
-    window.addEventListener("resize", render);
-    return () => { window.clearInterval(id); window.removeEventListener("resize", render); };
   }, []);
   useEffect(() => {
     let active = true;
