@@ -46,8 +46,9 @@ function NexusHome() {
     if (!canvas || !host || !ctx) return;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let raf = 0, last = 0, visible = !document.hidden, width = 1, height = 1;
-    const nodes = Array.from({ length: window.innerWidth < 700 ? 84 : 124 }, (_, i) => {
-      const y = 1 - 2 * i / 123, radius = Math.sqrt(Math.max(0, 1 - y * y));
+    const nodeCount = window.innerWidth < 700 ? 84 : 124;
+    const nodes = Array.from({ length: nodeCount }, (_, i) => {
+      const y = 1 - 2 * i / (nodeCount - 1), radius = Math.sqrt(Math.max(0, 1 - y * y));
       const angle = Math.PI * (3 - Math.sqrt(5)) * i;
       return { x: Math.cos(angle) * radius, y, z: Math.sin(angle) * radius };
     });
