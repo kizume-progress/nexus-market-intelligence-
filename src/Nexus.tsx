@@ -380,8 +380,8 @@ function NexusHome() {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !host || !ctx) return;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const points = Array.from({ length: 480 }, (_, i) => {
-      const y = 1 - (i / 479) * 2;
+    const points = Array.from({ length: 240 }, (_, i) => {
+      const y = 1 - (i / 239) * 2;
       const radius = Math.sqrt(1 - y * y);
       const theta = Math.PI * (3 - Math.sqrt(5)) * i;
       return { x: Math.cos(theta) * radius, y, z: Math.sin(theta) * radius, size: .55 + ((i * 17) % 7) * .12 };
@@ -408,7 +408,7 @@ function NexusHome() {
         const alpha = .28 + ((z + 1) / 2) * .7;
         ctx.beginPath(); ctx.arc(px, py, p.size * perspective, 0, Math.PI * 2);
         ctx.fillStyle = "rgba(221,170,255," + alpha.toFixed(2) + ")";
-        ctx.shadowBlur = z > .25 ? 5 : 1;
+        ctx.shadowBlur = 0;
         ctx.shadowColor = "#b84cff";
         ctx.fill();
       }
