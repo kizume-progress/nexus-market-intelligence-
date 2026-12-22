@@ -1,0 +1,198 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+
+type Asset = { symbol: string; name: string; price: number; change: number; live: boolean; prefix?: string };
+const initialAssets: Asset[] = [
+  { symbol: "NVDA", name: "NVIDIA", price: 142.84, change: 2.48, live: false, prefix: "$" },
+  { symbol: "NDX", name: "NASDAQ 100", price: 24182.42, change: 0.82, live: false },
+  { symbol: "XAUUSD", name: "GOLD / USD", price: 4382.1, change: 0.34, live: false, prefix: "$" },
+  { symbol: "BTCUSDT", name: "BITCOIN", price: 87240, change: -0.12, live: true, prefix: "$" },
+  { symbol: "ETHUSDT", name: "ETHEREUM", price: 2940.12, change: 1.12, live: true, prefix: "$" },
+  { symbol: "BNBUSDT", name: "BNB", price: 842.19, change: 0.52, live: true, prefix: "$" },
+  { symbol: "SOLUSDT", name: "SOLANA", price: 128.42, change: 1.84, live: true, prefix: "$" },
+  { symbol: "XRPUSDT", name: "XRP", price: 1.92, change: -0.44, live: true, prefix: "$" },
+];
+const format = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: value >= 1000 ? 2 : 4, minimumFractionDigits: 2 });
+
+
+function NexusHome() {
+  const [assets, setAssets] = useState(initialAssets);
+  const [feed, setFeed] = useState<"demo" | "live">("demo");
+  const [feedState, setFeedState] = useState("LOCAL SIMULATION");
+  const [clock, setClock] = useState("UTC --:--:--");
+  const [volume, setVolume] = useState("$84.21B");
+  const [volatility, setVolatility] = useState("18.42%");
+  const [confidence, setConfidence] = useState("94.82");
+  const [stream, setStream] = useState<string[]>([]);
+  const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
+  const [search, setSearch] = useState("");
+  const [marketFilter, setMarketFilter] = useState<"ALL" | "WATCHLIST" | "CRYPTO" | "TRADITIONAL">("ALL");
+  const [watchlist, setWatchlist] = useState<string[]>(["BTCUSDT", "ETHUSDT", "NVDA", "XAUUSD"]);
+  const [lastUpdated, setLastUpdated] = useState("WAITING FOR FEED");
+  const heroRef = useRef<HT
+…[1 chars truncated — re-run with head/grep/tail for full output]…
+.stroke(); }
+      if (mode === 1) {
+        for (let i = 0; i < 44; i++) { const value = .12 + Math.abs(Math.sin(i * .32 + 1.1)) * (.25 + Math.random() * .6); ctx.fillStyle = "mediumorchid"; ctx.globalAlpha = .72; ctx.fillRect(i * w / 44, h - value * h, Math.max(2, w / 44 - 2), value * h); }
+        ctx.globalAlpha = 1; return;
+      }
+      const values = Array.from({ length: 100 }, (_, i) => 50 + Math.sin(i * .09 + mode) * 12 + Math.sin(i * .027) * 17 + Math.cos(i * .19 + mode) * 5 + i * .035);
+      ctx.beginPath(); values.forEach((value, i) => { const x = i / 99 * w, y = h - 8 - (value - 20) / 75 * (h - 16); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+      ctx.strokeStyle = mode === 0 ? "violet" : "mediumorchid"; ctx.lineWidth = mode === 0 ? 1.35 : .9; ctx.stroke();
+      if (mode === 0) { ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); const gradient = ctx.createLinearGradient(0, 0, 0, h); gradient.addColorStop(0, "violet"); gradient.addColorStop(1, "transparent"); ctx.fillStyle = gradient; ctx.globalAlpha = .14; ctx.fill(); ctx.globalAlpha = 1; }
+    };
+    const render = () => chartRefs.current.forEach((canvas, index) => drawChart(canvas, index));
+    render(); const id = window.setInterval(render, 4200);
+    const onResize = () => render(); window.addEventListener("resize", onResize);
+    return () => { window.clearInterval(id); window.removeEventListener("resize", onResize); };
+  }, []);
+
+  const ticker = useMemo(() => [...assets, ...assets], [assets]);
+  const visibleAssets = useMemo(() => assets.filter((asset) => {
+    const term = search.trim().toLowerCase();
+    const matchesSearch = !term || asset.symbol.toLowerCase().includes(term) || asset.name.toLowerCase().includes(term);
+    const crypto = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT"].includes(asset.symbol);
+    const matchesFilter = marketFilter === "ALL" || (marketFilter === "WATCHLIST" ? watchlist.includes(asset.symbol) : marketFilter === "CRYPTO" ? crypto : !crypto);
+    return matchesSearch && matchesFilter;
+  }), [assets, search, marketFilter, watchlist]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedAsset(null);
+      if (event.key === "/" && !["INPUT", "TEXTAREA"].includes((event.target as HTMLElement | null)?.tagName ?? "")) {
+        event.preventDefault(); document.getElementById("nx-market-search")?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return (
+    <main className="nx-shell">
+      <header className="nx-topbar">
+        <a className="nx-brand" href="#top" aria-label="NEXUS home"><span className="nx-mark">N</span><span><b>NEXUS</b><small>GLOBAL MARKET INTELLIGENCE</small></span></a>
+        <nav className="nx-nav"><a href="#markets">Markets</a><a href="#analytics">Analytics</a><a href="#flow">Order flow</a></nav>
+        <div className="nx-top-status"><span className="nx-live-dot" />{feedState}<time>{clock}</time></div>
+      </header>
+      <div className="nx-ticker" aria-label="Market ticker"><div className="nx-ticker-track">{ticker.map((asset, i) => <span key={`${asset.symbol}-${i}`}><b>{asset.symbol}</b> {format(asset.price)} <i className={asset.change < 0 ? "is-down" : "is-up"}>{asset.change > 0 ? "+" : ""}{asset.change.toFixed(2)}%</i></span>)}</div></div>
+      <section className="nx-hero" id="top" ref={heroRef}>
+        <img className="nx-hero-art" src="/assets/nexus-core.webp" alt="Sculptural circular silver market intelligence instrument" fetchPriority="high" />
+        <div className="nx-hero-shade" />
+        <canvas ref={canvasRef} className="nx-particles" aria-hidden="true" />
+        <div className="nx-cross nx-cross-h" /><div className="nx-cross nx-cross-v" />
+        <div className="nx-hero-meta nx-meta-left">CORE VECTOR<br/><b>X +0.742 / Y -0.184</b><br/>FIELD DENSITY <b>084.2%</b></div>
+        <div className="nx-hero-meta nx-meta-right">ORBITAL MODE<br/><b>ACTIVE / 360°</b><br/>CHANNELS <b>08 / 08</b></div>
+        <div className="nx-reactor" aria-label="Animated circular market core"><div className="nx-orbit nx-orbit-a"/><div className="nx-orbit nx-orbit-b"/><div className="nx-orbit nx-orbit-c"/><div className="nx-orbit nx-orbit-d"/><div className="nx-reactor-center"><span>GLOBAL INDEX</span><strong>∞</strong><span>MARKET CORE</span><small>SYNC <b>99.982%</b></small></div></div>
+        <div className="nx-hero-meta nx-meta-bottom-left">PARTICLE FIELD / <b>ACTIVE</b><br/>RENDER TARGET <b>60+ FPS</b></div>
+        <div className="nx-hero-meta nx-meta-bottom-right">CORE STATUS<br/><b>STABLE / NOMINAL</b><br/>LATENCY <b>12.4 MS</b></div>
+        <div className="nx-hero-title"><span>THE MARKET, IN MOTION.</span><h1>See the signal<br/>inside the noise.</h1><p>A monochrome command view of global markets, momentum and flow.</p></div>
+      </section>
+      <section className="nx-metrics" aria-label="Market overview"><Metric label="GLOBAL VOLUME / 24H" value={volume} foot="AGGREGATED REFERENCE"/><Metric label="MARKET VOLATILITY" value={volatility} foot="COMPOSITE INDEX"/><Metric label="SIGNAL CONFIDENCE" value={confidence} foot="ILLUSTRATIVE MODEL"/><Metric label="TRACKED INSTRUMENTS" value="08 / 08" foot="MARKET REFERENCES"/></section>
+      <section id="markets" className="nx-section">
+        <div className="nx-heading"><div><span>MARKET COVERAGE</span><h2>Asset surveillance</h2></div><div className="nx-feed-controls"><button className={feed === "demo" ? "selected" : ""} onClick={() => { setFeed("demo"); setFeedState("LOCAL SIMULATION"); setLastUpdated("SIMULATED SESSION"); }}>DEMO FEED</button><button className={feed === "live" ? "selected" : ""} onClick={() => setFeed("live")}>BINANCE LIVE</button></div></div>
+        <div className="nx-market-tools"><label className="nx-search"><span>⌕</span><input id="nx-market-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search instruments or symbols…" aria-label="Search market instruments"/><kbd>/</kbd></label><div className="nx-filter-tabs" aria-label="Filter instruments">{(["ALL", "WATCHLIST", "CRYPTO", "TRADITIONAL"] as const).map((filter) => <button key={filter} className={marketFilter === filter ? "selected" : ""} onClick={() => setMarketFilter(filter)}>{filter}{filter === "WATCHLIST" ? ` · ${watchlist.length}` : ""}</button>)}</div><small className="nx-update-label">{lastUpdated}</small></div>
+        <div className="nx-assets">{visibleAssets.map((asset) => <article className="nx-asset nx-asset-interactive" key={asset.symbol} role="button" tabIndex={0} aria-label={`Open ${asset.name} chart`} onClick={() => setSelectedAsset(asset)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedAsset(asset); } }}><button className={`nx-watch-toggle ${watchlist.includes(asset.symbol) ? "active" : ""}`} aria-label={`${watchlist.includes(asset.symbol) ? "Remove from" : "Add to"} watchlist`} title="Toggle watchlist" onClick={(event) => { event.stopPropagation(); setWatchlist((current) => current.includes(asset.symbol) ? current.filter((symbol) => symbol !== asset.symbol) : [...current, asset.symbol]); }}>★</button><div className="nx-asset-top"><span>{asset.symbol}</span><small>{asset.name}</small></div><strong>{asset.prefix ?? ""}{format(asset.price)}</strong><div className={asset.change < 0 ? "nx-change is-down" : "nx-change is-up"}>{asset.change > 0 ? "+" : ""}{asset.change.toFixed(2)}% <span>{asset.change >= 0 ? "▲" : "▼"}</span><small>{asset.live && feed === "live" ? "LIVE" : "REFERENCE"}</small></div><Sparkline seed={asset.symbol.length + asset.price % 9}/></article>)}</div>
+        {visibleAssets.length === 0 && <div className="nx-empty">NO MATCHING INSTRUMENTS / CLEAR SEARCH OR CHANGE FILTER</div>}
+        <p className="nx-disclosure">Binance Live fetches public spot ticker data for BTC, ETH, BNB, SOL and XRP. NVIDIA, NASDAQ 100 and Gold are illustrative reference values, not live exchange quotes. No account connection or trading is performed.</p>
+      </section>
+      <section id="analytics" className="nx-section">
+        <div className="nx-heading"><div><span>MARKET STRUCTURE</span><h2>Multi-channel analytics</h2></div><small>WINDOW / 100 SAMPLES</small></div>
+        <div className="nx-charts"><ChartPanel title="PRICE ACTION / SYNTHETIC" subtitle="INDEX 100.00" canvasRef={(el) => { chartRefs.current[0] = el; }}/><ChartPanel title="VOLUME DISTRIBUTION" subtitle="24H" canvasRef={(el) => { chartRefs.current[1] = el; }}/><ChartPanel title="VOLATILITY ENVELOPE" subtitle="ATR / DEMO" canvasRef={(el) => { chartRefs.current[2] = el; }}/></div>
+      </section>
+      <section id="flow" className="nx-section nx-flow-section">
+        <div className="nx-heading"><div><span>MARKET MICROSTRUCTURE</span><h2>Order flow & telemetry</h2></div><small>LOCAL GENERATED STREAM</small></div>
+        <div className="nx-flow-grid"><div className="nx-terminal"><div className="nx-panel-head">TRANSACTION STREAM <span>PROCESSING</span></div><div className="nx-stream">{stream.map((row, i) => <div key={`${row}-${i}`}>{row}</div>)}</div></div><div className="nx-terminal"><div className="nx-panel-head">ORDER BOOK DEPTH / BTCUSDT <span>SIMULATED</span></div><OrderBook/></div></div>
+      </section>
+      {selectedAsset && <InstrumentDetail asset={selectedAsset} feed={feed} onClose={() => setSelectedAsset(null)}/>}
+      <footer className="nx-footer"><span>NEXUS / MARKET INTELLIGENCE</span><span>NO EXECUTION · NO TRADING · NO FINANCIAL SIGNALS</span><span>LOCAL TIME IN UTC</span></footer>
+    </main>
+  );
+}
+
+function InstrumentDetail({ asset, feed, onClose }: { asset: Asset; feed: "demo" | "live"; onClose: () => void }) {
+  const [timeframe, setTimeframe] = useState("5m");
+  const [candles, setCandles] = useState<Array<{ open: number; high: number; low: number; close: number; time: number }>>([]);
+  const [status, setStatus] = useState("ILLUSTRATIVE CANDLE DATA");
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const crypto = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT"].includes(asset.symbol);
+  useEffect(() => {
+    let active = true;
+    const intervals: Record<string, string> = { "1m": "1m", "5m": "5m", "15m": "15m", "1h": "1h", "4h": "4h", "1d": "1d" };
+    const seed = asset.symbol.split("").reduce((n, c) => n + c.charCodeAt(0), 0) + timeframe.length * 31;
+    const makeDemo = () => {
+      let last = asset.price * .985;
+      return Array.from({ length: 72 }, (_, i) => {
+        const drift = Math.sin(i * .31 + seed) * .0022 + Math.cos(i * .12 + seed) * .0014 + (asset.change / 10000);
+        const open = last, close = Math.max(.0001, open * (1 + drift));
+        const high = Math.max(open, close) * (1 + .0008 + ((i + seed) % 5) * .00018);
+        const low = Math.min(open, close) * (1 - .0007 - ((i + seed) % 4) * .00016);
+        last = close;
+        return { open, high, low, close, time: Date.now() - (72 - i) * 300000 };
+      });
+    };
+    const load = async () => {
+      if (feed === "live" && crypto) {
+        try {
+          const response = await fetch(`https://api.binance.com/api/v3/klines?symbol=${asset.symbol}&interval=${intervals[timeframe]}&limit=72`, { cache: "no-store" });
+          if (!response.ok) throw new Error("Market endpoint unavailable");
+          const rows = await response.json() as Array<[number, string, string, string, string]>;
+          if (!active) return;
+          setCandles(rows.map((row) => ({ time: row[0], open: Number(row[1]), high: Number(row[2]), low: Number(row[3]), close: Number(row[4]) })));
+          setStatus("BINANCE SPOT · LIVE CANDLES");
+          return;
+        } catch { if (active) setStatus("LIVE CANDLES UNAVAILABLE · DEMO FALLBACK"); }
+      }
+      if (active) setCandles(makeDemo());
+    };
+    void load();
+    return () => { active = false; };
+  }, [asset, feed, timeframe, crypto]);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || candles.length === 0) return;
+    const draw = () => {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvas.width = Math.round(rect.width * dpr); canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext("2d"); if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const w = rect.width, h = rect.height, pad = { top: 16, right: 66, bottom: 25, left: 8 };
+      const cw = w - pad.left - pad.right, ch = h - pad.top - pad.bottom;
+      const min = Math.min(...candles.map(c => c.low)), max = Math.max(...candles.map(c => c.high));
+      const range = Math.max(max - min, max * .0001), y = (v: number) => pad.top + (max - v) / range * ch;
+      ctx.clearRect(0, 0, w, h); ctx.font = "10px ui-monospace, monospace"; ctx.fillStyle = "gray"; ctx.strokeStyle = "dimgray"; ctx.lineWidth = 1;
+      for (let i = 0; i <= 5; i++) { const yy = pad.top + ch * i / 5; ctx.beginPath(); ctx.moveTo(pad.left, yy); ctx.lineTo(w - pad.right + 5, yy); ctx.stroke(); ctx.fillText((max - range * i / 5).toLocaleString("en-US", { maximumFractionDigits: asset.price > 100 ? 2 : 4 }), w - pad.right + 10, yy + 3); }
+      for (let i = 0; i < 6; i++) { const xx = pad.left + cw * i / 5; ctx.beginPath(); ctx.moveTo(xx, pad.top); ctx.lineTo(xx, h - pad.bottom); ctx.stroke(); }
+      const step = cw / candles.length, body = Math.max(2, Math.min(9, step * .62));
+      candles.forEach((c, i) => {
+        const x = pad.left + i * step + step / 2, up = c.close >= c.open;
+        ctx.strokeStyle = up ? "violet" : "mediumorchid"; ctx.fillStyle = up ? "violet" : "mediumorchid";
+        ctx.beginPath(); ctx.moveTo(x, y(c.high)); ctx.lineTo(x, y(c.low)); ctx.stroke();
+        const top = y(Math.max(c.open, c.close)), bottom = y(Math.min(c.open, c.close));
+        ctx.fillRect(x - body / 2, top, body, Math.max(1.5, bottom - top));
+      });
+      const last = candles[candles.length - 1].close, yy = y(last);
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = "plum"; ctx.beginPath(); ctx.moveTo(pad.left, yy); ctx.lineTo(w - pad.right + 4, yy); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "violet"; ctx.fillRect(w - pad.right + 7, yy - 10, pad.right - 9, 20); ctx.fillStyle = "black"; ctx.fillText(last.toLocaleString("en-US", { maximumFractionDigits: asset.price > 100 ? 2 : 5 }), w - pad.right + 11, yy + 3);
+      ctx.fillStyle = "gray"; ctx.fillText("72 BARS", pad.left, h - 7);
+    };
+    draw(); const observer = new ResizeObserver(draw); observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [candles, asset.price]);
+  const last = candles[candles.length - 1];
+  return <div className="nx-detail-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="nx-detail" role="dialog" aria-modal="true" aria-label={`${asset.name} instrument chart`}>
+      <header className="nx-detail-head"><div><span>INSTRUMENT TERMINAL / 01</span><h2>{asset.symbol}<small> / {asset.name}</small></h2></div><button className="nx-detail-close" onClick={onClose} aria-label="Close instrument chart">×</button></header>
+      <div className="nx-detail-quote"><div><span>LAST PRICE</span><strong>{asset.prefix ?? ""}{format(last?.close ?? asset.price)}</strong></div><div><span>24H CHANGE</span><strong className={asset.change < 0 ? "is-down" : "is-up"}>{asset.change > 0 ? "+" : ""}{asset.change.toFixed(2)}%</strong></div><div><span>SESSION HIGH</span><strong>{format(last?.high ?? asset.price)}</strong></div><div><span>SESSION LOW</span><strong>{format(last?.low ?? asset.price)}</strong></div></div>
+      <div className="nx-detail-toolbar"><span>{status}</span><div>{["1m", "5m", "15m", "1h", "4h", "1d"].map((t) => <button key={t} className={timeframe === t ? "selected" : ""} onClick={() => setTimeframe(t)}>{t}</button>)}</div></div>
+      <div className="nx-detail-chart"><canvas key={timeframe} ref={canvasRef}/></div>
+      <div className="nx-detail-foot"><span>OHLC · CANDLESTICK VIEW</span><span>{crypto && feed === "live" ? "PUBLIC EXCHANGE DATA" : "SIMULATED DATA · NOT A QUOTE"}</span></div>
+      <p className="nx-detail-note">Chart view is for interface testing and market visualization only. No orders can be placed and this is not investment advice.</p>
+    </section>
+  </div>;
+}
+
+function Metric({ label, value, foot }: { label: string; value: string; foot: string }) { return <div className="nx-metric"><span>{label}</span><strong>{value}</strong><small>{foot}</small></div>; }
+function ChartPanel({ title, subtitle, canvasRef }: { title: string; subtitle: string; canvasRef: (el: HTMLCanvasElement | null) => void }) { return <div className="nx-chart"><div className="nx-panel-head">{title}<span>{subtitle}</span></div><canvas ref={canvasRef}/></div>; }
+function Sparkline({ seed }: { seed: number }) { const points = Array.from({ length: 28 }, (_, i) => { const y = 20 + Math.sin(i * .34 + seed) * 8 + Math.cos(i * .17 + seed) * 5; return `${i * 100 / 27},${y}`; }).join(" "); return <svg className="nx-spark" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polyline points={points} fill="none" className="nx-spark-line" strokeWidth="1.2" vectorEffect="non-scaling-stroke"/></svg>; }
+function OrderBook() { const rows = Array.from({ length: 9 }, (_, i) => ({ price: (87240 + (4 - i) * 12.5).toFixed(2), size: (0.14 + ((i * 17) % 31) / 17).toFixed(3), total: (21.4 + i * 8.7).toFixed(1) })); return <div className="nx-book"><div className="nx-book-head"><span>PRICE (USD)</span><span>SIZE</span><span>TOTAL</span></div>{rows.map((row, i) => <div className={i < 4 ? "nx-book-row bid" : "nx-book-row ask"} key={row.price}><span>{row.price}</span><span>{row.size}</span><span>{row.total}K</span></div>)}</div>; }
+
+export default function NexusApp() { return <NexusHome />; }
