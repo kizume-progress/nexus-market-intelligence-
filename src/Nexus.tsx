@@ -81,7 +81,8 @@ function NexusHome() {
       setLastUpdated("5-EXCHANGE CONSENSUS · " + new Date().toLocaleTimeString());
     };
 
-    const providers = [
+    type Provider = { name: string; url: string; onOpen?: (ws: WebSocket) => void; parse: (raw: any) => void };
+    const providers: Provider[] = [
       {
         name: "BINANCE",
         url: "wss://stream.binance.com:9443/stream?streams=" + symbols.map(s => s.toLowerCase() + "@ticker").join("/"),
