@@ -618,3 +618,36 @@ body:before{
   .nx-asset:hover,.nx-metric:hover,.nx-network-item:hover{transform:none}
   .nx-asset:hover:before{animation:none}
 }
+
+
+/* NEXUS 3.3 — side-only violet energy + low-cost rendering */
+.nx-power-stream{
+  position:fixed!important;
+  inset:0 auto auto 0!important;
+  width:100vw!important;
+  height:100vh!important;
+  z-index:8;
+  opacity:.72;
+  pointer-events:none;
+  mix-blend-mode:screen;
+  filter:none;
+}
+.nx-hero{isolation:isolate}
+.nx-particles{
+  opacity:.88;
+  mask-image:linear-gradient(90deg,#000 0%,#000 18%,transparent 29%,transparent 71%,#000 82%,#000 100%);
+}
+.nx-reactor{filter:drop-shadow(0 0 24px #a83de855)!important}
+.nx-reactor-center{box-shadow:0 0 18px #a83de866,inset 0 0 14px #c56aff33}
+.nx-orbit{box-shadow:0 0 10px #bd5cff22!important}
+@media(max-width:700px){
+  .nx-power-stream{opacity:.48}
+  .nx-particles{
+    opacity:.7;
+    mask-image:linear-gradient(90deg,#000 0%,transparent 25%,transparent 75%,#000 100%);
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .nx-power-stream{display:none!important}
+  .nx-particles{opacity:.25}
+}
