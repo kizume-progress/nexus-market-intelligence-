@@ -289,3 +289,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role="button"]:focus-v
 @keyframes nx-price-up{0%{transform:translateY(7px);opacity:.35;color:#8fffd1;text-shadow:0 0 14px #43e6ad88}45%{color:#8fffd1;text-shadow:0 0 10px #43e6ad66}100%{transform:translateY(0);opacity:1;color:inherit;text-shadow:none}}
 @keyframes nx-price-down{0%{transform:translateY(-7px);opacity:.35;color:#ff9eaa;text-shadow:0 0 14px #ff506888}45%{color:#ff9eaa;text-shadow:0 0 10px #ff506866}100%{transform:translateY(0);opacity:1;color:inherit;text-shadow:none}}
 @media(prefers-reduced-motion:reduce){.nx-price-tick.tick-up,.nx-price-tick.tick-down{animation:none}}
+
+
+/* NEXUS market direction: green/red signals over the violet-black interface */
+.nx-ticker-track .is-up,.nx-change.is-up{color:#4ade80!important}
+.nx-ticker-track .is-down,.nx-change.is-down{color:#fb7185!important}
+.nx-change.is-up span{color:#4ade80}
+.nx-change.is-down span{color:#fb7185}
+.nx-price-tick.tick-up{color:#4ade80}
+.nx-price-tick.tick-down{color:#fb7185}
