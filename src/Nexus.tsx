@@ -28,24 +28,101 @@ function NexusHome() {
   const [marketFilter, setMarketFilter] = useState<"ALL" | "WATCHLIST" | "CRYPTO" | "TRADITIONAL">("ALL");
   const [watchlist, setWatchlist] = useState<string[]>(["BTCUSDT", "ETHUSDT", "NVDA", "XAUUSD"]);
   const [lastUpdated, setLastUpdated] = useState("WAITING FOR FEED");
-  const heroRef = useRef<HT
-…[1 chars truncated — re-run with head/grep/tail for full output]…
-.stroke(); }
-      if (mode === 1) {
-        for (let i = 0; i < 44; i++) { const value = .12 + Math.abs(Math.sin(i * .32 + 1.1)) * (.25 + Math.random() * .6); ctx.fillStyle = "mediumorchid"; ctx.globalAlpha = .72; ctx.fillRect(i * w / 44, h - value * h, Math.max(2, w / 44 - 2), value * h); }
-        ctx.globalAlpha = 1; return;
+  const heroRef = useRef<HTMLElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const chartRefs = useRef<Array<HTMLCanvasElement | null>>([]);
+  useEffect(() => {
+    const update = () => setClock("UTC " + new Date().toISOString().slice(11, 19));
+    update();
+    const id = window.setInterval(update, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const response = await fetch("https://api.binance.com/api/v3/ticker/24hr");
+        if (!response.ok) return;
+        const rows = await response.json();
+        if (!active) return;
+        setAssets((current) => current.map((asset) => {
+          const row = rows.find((item: { symbol: string }) => item.symbol === asset.symbol);
+          return row ? { ...asset, price: Number(row.lastPrice), change: Number(row.priceChangePercent) } : asset;
+        }));
+        setLastUpdated("PUBLIC MARKET DATA · UPDATED");
+      } catch { if (active) setLastUpdated("REFERENCE DATA · OFFLINE"); }
+    };
+    void load();
+    const id = window.setInterval(load, 15000);
+    return () => { active = false; window.clearInterval(id); };
+  }, []);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const host = heroRef.current;
+    if (!canvas || !host) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    let frame = 0;
+    let raf = 0;
+    const resize = () => {
+      const rect = host.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      canvas.style.width = rect.width + "px";
+      canvas.style.height = rect.height + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    const draw = () => {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      ctx.clearRect(0, 0, w, h);
+      for (let i = 0; i < 64; i++) {
+        const x = (i * 137.5 + frame * (i % 3 + 0.15)) % Math.max(1, w);
+        const y = (i * 71.7 + Math.sin(frame * 0.012 + i) * 24) % Math.max(1, h);
+        ctx.beginPath();
+        ctx.arc(x, y, i % 7 === 0 ? 1.6 : 0.8, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(190,150,255," + (0.15 + (i % 5) * 0.07) + ")";
+        ctx.fill();
       }
-      const values = Array.from({ length: 100 }, (_, i) => 50 + Math.sin(i * .09 + mode) * 12 + Math.sin(i * .027) * 17 + Math.cos(i * .19 + mode) * 5 + i * .035);
-      ctx.beginPath(); values.forEach((value, i) => { const x = i / 99 * w, y = h - 8 - (value - 20) / 75 * (h - 16); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-      ctx.strokeStyle = mode === 0 ? "violet" : "mediumorchid"; ctx.lineWidth = mode === 0 ? 1.35 : .9; ctx.stroke();
-      if (mode === 0) { ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); const gradient = ctx.createLinearGradient(0, 0, 0, h); gradient.addColorStop(0, "violet"); gradient.addColorStop(1, "transparent"); ctx.fillStyle = gradient; ctx.globalAlpha = .14; ctx.fill(); ctx.globalAlpha = 1; }
+      frame++;
+      raf = window.requestAnimationFrame(draw);
+    };
+    resize(); draw();
+    window.addEventListener("resize", resize);
+    return () => { window.cancelAnimationFrame(raf); window.removeEventListener("resize", resize); };
+  }, []);
+  useEffect(() => {
+    const drawChart = (canvas: HTMLCanvasElement | null, mode: number) => {
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const w = rect.width, h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = "rgba(180,150,220,.14)";
+      for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(0, h * i / 5); ctx.lineTo(w, h * i / 5); ctx.stroke(); }
+      ctx.beginPath();
+      for (let i = 0; i < 100; i++) {
+        const x = i / 99 * w;
+        const value = 0.5 + Math.sin(i * 0.11 + mode) * 0.15 + Math.cos(i * 0.037 + mode) * 0.1 + Math.sin(i * 0.29) * 0.035;
+        const y = h * (1 - value);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = mode === 1 ? "mediumorchid" : "violet";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
     };
     const render = () => chartRefs.current.forEach((canvas, index) => drawChart(canvas, index));
-    render(); const id = window.setInterval(render, 4200);
-    const onResize = () => render(); window.addEventListener("resize", onResize);
-    return () => { window.clearInterval(id); window.removeEventListener("resize", onResize); };
+    render();
+    const id = window.setInterval(render, 4200);
+    window.addEventListener("resize", render);
+    return () => { window.clearInterval(id); window.removeEventListener("resize", render); };
   }, []);
-
   const ticker = useMemo(() => [...assets, ...assets], [assets]);
   const visibleAssets = useMemo(() => assets.filter((asset) => {
     const term = search.trim().toLowerCase();
