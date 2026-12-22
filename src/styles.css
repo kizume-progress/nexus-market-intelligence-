@@ -281,3 +281,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role="button"]:focus-v
   .nx-reactor{top:44% !important;width:76vw !important;height:76vw !important}
   .nx-hero-title h1{font-size:34px}
 }
+
+/* Live quote motion: compact vertical tick with direction flash */
+.nx-price-tick{display:inline-block;will-change:transform,opacity}
+.nx-price-tick.tick-up{animation:nx-price-up .42s cubic-bezier(.2,.75,.25,1)}
+.nx-price-tick.tick-down{animation:nx-price-down .42s cubic-bezier(.2,.75,.25,1)}
+@keyframes nx-price-up{0%{transform:translateY(7px);opacity:.35;color:#8fffd1;text-shadow:0 0 14px #43e6ad88}45%{color:#8fffd1;text-shadow:0 0 10px #43e6ad66}100%{transform:translateY(0);opacity:1;color:inherit;text-shadow:none}}
+@keyframes nx-price-down{0%{transform:translateY(-7px);opacity:.35;color:#ff9eaa;text-shadow:0 0 14px #ff506888}45%{color:#ff9eaa;text-shadow:0 0 10px #ff506866}100%{transform:translateY(0);opacity:1;color:inherit;text-shadow:none}}
+@media(prefers-reduced-motion:reduce){.nx-price-tick.tick-up,.nx-price-tick.tick-down{animation:none}}
