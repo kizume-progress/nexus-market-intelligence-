@@ -184,3 +184,38 @@ button:focus-visible,a:focus-visible,input:focus-visible,[role="button"]:focus-v
  html{scroll-behavior:auto}
  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
+
+/* NEXUS 2.7 — violet 3D particle core */
+.nx-hero{
+ background:
+ radial-gradient(ellipse at 50% 44%,rgba(106,37,151,.26),transparent 48%),
+ radial-gradient(ellipse at 50% 50%,#100719 0%,#08040d 70%,#050308 100%);
+}
+.nx-reactor{
+ width:min(47vw,500px);height:min(47vw,500px);
+ filter:drop-shadow(0 0 38px rgba(163,67,224,.38));
+}
+.nx-core-sphere{
+ position:absolute;inset:0;width:100%;height:100%;
+ z-index:2;display:block;pointer-events:none;
+}
+.nx-orbit{z-index:1;border-color:rgba(197,119,255,.65);box-shadow:0 0 24px #a83de844,inset 0 0 22px #a83de822}
+.nx-orbit-b{border-color:rgba(142,70,190,.82)}
+.nx-orbit-c{border-color:rgba(220,171,255,.72)}
+.nx-orbit-d{border-color:rgba(111,49,151,.8)}
+.nx-reactor-center{
+ z-index:3;inset:43%;gap:3px;
+ border-color:#d59aff88;
+ background:radial-gradient(circle,#321044d9,#100718b8 75%);
+ box-shadow:0 0 22px #a83de866,inset 0 0 18px #c56aff35;
+ backdrop-filter:blur(2px);
+}
+.nx-reactor-center strong{font-size:clamp(20px,3vw,34px);color:#f0c5ff;text-shadow:0 0 18px #c15cff}
+.nx-reactor-center span,.nx-reactor-center small{font-size:clamp(5px,.55vw,8px);letter-spacing:1px;color:#d7b1ef}
+.nx-hero-meta{color:#b99bc9}
+@media(max-width:700px){
+ .nx-hero{min-height:500px}
+ .nx-reactor{width:min(76vw,310px);height:min(76vw,310px);top:41%}
+ .nx-reactor-center{inset:43%}
+}
+@media(prefers-reduced-motion:reduce){.nx-core-sphere{animation:none}}
