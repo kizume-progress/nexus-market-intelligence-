@@ -763,3 +763,13 @@ body:before{
   .nx-reactor > .nx-orbit{animation:none!important}
   .nx-particles{opacity:.3}
 }
+
+
+/* NEXUS 3.7 — Mono Pulse particle sphere and particulate torus rings */
+.nx-reactor::before,.nx-reactor::after{display:none!important;content:none!important}
+.nx-reactor>.nx-orbit{display:none!important;opacity:0!important}
+.nx-core-network{width:100%!important;height:100%!important;opacity:1!important;filter:drop-shadow(0 0 8px rgba(177,91,255,.38))}
+.nx-reactor-center{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important}
+.nx-reactor{background:transparent!important}
+@media(max-width:700px){.nx-core-network{width:100%!important;height:100%!important;opacity:.94!important}}
+@media(prefers-reduced-motion:reduce){.nx-core-network{opacity:.82!important}}
