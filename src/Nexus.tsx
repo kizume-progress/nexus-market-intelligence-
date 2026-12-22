@@ -45,78 +45,161 @@ function NexusHome() {
       setLastUpdated("DEMO VALUES · NOT LIVE");
       return;
     }
+
+    type Quote = { price: number; change?: number; at: number };
+    const symbols = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT"];
+    const quotes: Record<string, Record<string, Quote>> = {};
+    const sockets: WebSocket[] = [];
+    const reconnectTimers: number[] = [];
+    const retryDelays = [1000, 1000, 1000, 1000, 1000];
+    const opened = new Set<string>();
+    const latestTick = new Map<string, number>();
     let active = true;
-    let socket: WebSocket | null = null;
-    let retryTimer = 0;
-    let retryDelay = 1000;
-    const streams = ["btcusdt","ethusdt","bnbusdt","solusdt","xrpusdt"].map((symbol) => symbol + "@ticker").join("/");
-    const connect = () => {
-      if (!active || document.hidden) return;
-      setFeedState("CONNECTING · BINANCE STREAM");
-      try {
-        socket = new WebSocket("wss://stream.binance.com:9443/stream?streams=" + streams);
-      } catch {
-        scheduleReconnect();
-        return;
-      }
-      socket.onopen = () => {
-        if (!active) return;
-        retryDelay = 1000;
-        setFeedState("LIVE · BINANCE STREAM");
+
+    const publish = (source: string, symbol: string, rawPrice: unknown, rawChange?: unknown) => {
+      if (!active || !symbols.includes(symbol)) return;
+      const price = Number(rawPrice);
+      const parsedChange = rawChange === undefined ? undefined : Number(rawChange);
+      if (!Number.isFinite(price) || price <= 0) return;
+      if (!quotes[symbol]) quotes[symbol] = {};
+      quotes[symbol][source] = {
+        price,
+        change: parsedChange !== undefined && Number.isFinite(parsedChange) ? parsedChange : undefined,
+        at: Date.now()
       };
-      socket.onmessage = (event) => {
-        if (!active) return;
-        try {
-          const packet = JSON.parse(String(event.data)) as { data?: { s?: string; c?: string; P?: string } };
-          const row = packet.data;
-          if (!row?.s || !row.c || !row.P) return;
-          const price = Number(row.c);
-          const change = Number(row.P);
-          if (!Number.isFinite(price) || !Number.isFinite(change)) return;
-          setAssets((current) => current.map((asset) =>
-            asset.symbol === row.s ? { ...asset, price, change, live: true } : asset
-          ));
-          setLastUpdated("STREAM TICK · " + new Date().toLocaleTimeString());
-        } catch {
-          setFeedState("LIVE STREAM · INVALID PACKET");
+      const fresh = Object.entries(quotes[symbol]).filter(([, q]) => Date.now() - q.at < 15000);
+      if (!fresh.length) return;
+      const sorted = fresh.map(([, q]) => q.price).sort((a, b) => a - b);
+      const middle = Math.floor(sorted.length / 2);
+      const consensus = sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+      const changes = fresh.map(([, q]) => q.change).filter((v): v is number => v !== undefined);
+      const change = changes.length ? changes.reduce((sum, value) => sum + value, 0) / changes.length : undefined;
+      setAssets(current => current.map(asset => asset.symbol === symbol
+        ? { ...asset, price: consensus, ...(change === undefined ? {} : { change }), live: true }
+        : asset));
+      latestTick.set(source, Date.now());
+      setLastUpdated("5-EXCHANGE CONSENSUS · " + new Date().toLocaleTimeString());
+    };
+
+    const providers = [
+      {
+        name: "BINANCE",
+        url: "wss://stream.binance.com:9443/stream?streams=" + symbols.map(s => s.toLowerCase() + "@ticker").join("/"),
+        parse: (raw: any) => {
+          const d = raw?.data;
+          if (d?.s && d?.c) publish("BINANCE", d.s, d.c, d.P);
         }
-      };
-      socket.onerror = () => {
-        if (active) setFeedState("LIVE STREAM · RECONNECTING");
-        socket?.close();
-      };
-      socket.onclose = () => {
-        if (active) scheduleReconnect();
-      };
-    };
-    const scheduleReconnect = () => {
+      },
+      {
+        name: "COINBASE",
+        url: "wss://advanced-trade-ws.coinbase.com",
+        onOpen: (ws: WebSocket) => ws.send(JSON.stringify({
+          type: "subscribe", product_ids: ["BTC-USD","ETH-USD","BNB-USD","SOL-USD","XRP-USD"], channel: "ticker"
+        })),
+        parse: (raw: any) => {
+          for (const event of raw?.events ?? []) for (const t of event?.tickers ?? []) {
+            const symbol = String(t.product_id ?? "").replace("-USD", "USDT");
+            publish("COINBASE", symbol, t.price);
+          }
+        }
+      },
+      {
+        name: "KRAKEN",
+        url: "wss://ws.kraken.com/v2",
+        onOpen: (ws: WebSocket) => ws.send(JSON.stringify({
+          method: "subscribe", params: { channel: "ticker", symbol: ["BTC/USD","ETH/USD","BNB/USD","SOL/USD","XRP/USD"], snapshot: true }
+        })),
+        parse: (raw: any) => {
+          if (raw?.channel !== "ticker") return;
+          for (const t of raw?.data ?? []) {
+            const symbol = String(t.symbol ?? "").replace("/", "").replace("USD", "USDT");
+            publish("KRAKEN", symbol, t.last, t.change_pct);
+          }
+        }
+      },
+      {
+        name: "OKX",
+        url: "wss://ws.okx.com:8443/ws/v5/public",
+        onOpen: (ws: WebSocket) => ws.send(JSON.stringify({
+          op: "subscribe", args: ["BTC-USDT","ETH-USDT","BNB-USDT","SOL-USDT","XRP-USDT"].map(instId => ({ channel: "tickers", instId }))
+        })),
+        parse: (raw: any) => {
+          for (const t of raw?.data ?? []) {
+            const symbol = String(t.instId ?? "").replace("-", "");
+            const change = Number(t.open24h) > 0 ? (Number(t.last) / Number(t.open24h) - 1) * 100 : undefined;
+            publish("OKX", symbol, t.last, change);
+          }
+        }
+      },
+      {
+        name: "BYBIT",
+        url: "wss://stream.bybit.com/v5/public/spot",
+        onOpen: (ws: WebSocket) => ws.send(JSON.stringify({
+          op: "subscribe", args: symbols.map(s => "tickers." + s)
+        })),
+        parse: (raw: any) => {
+          const t = raw?.data;
+          if (raw?.topic?.startsWith("tickers.") && t?.symbol && t?.lastPrice) {
+            const change = Number(t.prevPrice24h) > 0 ? (Number(t.lastPrice) / Number(t.prevPrice24h) - 1) * 100 : undefined;
+            publish("BYBIT", t.symbol, t.lastPrice, change);
+          }
+        }
+      }
+    ];
+
+    const connect = (provider: typeof providers[number], index: number) => {
       if (!active || document.hidden) return;
-      window.clearTimeout(retryTimer);
-      setFeedState("LIVE STREAM · RECONNECTING");
-      retryTimer = window.setTimeout(connect, retryDelay);
-      retryDelay = Math.min(retryDelay * 2, 30000);
-    };
-    const onVisibility = () => {
-      if (document.hidden) {
-        window.clearTimeout(retryTimer);
-        socket?.close();
-      } else if (!socket || socket.readyState === WebSocket.CLOSED) {
-        retryDelay = 1000;
-        connect();
+      try {
+        const ws = new WebSocket(provider.url);
+        sockets[index] = ws;
+        ws.onopen = () => {
+          if (!active) return;
+          opened.add(provider.name);
+          retryDelays[index] = 1000;
+          provider.onOpen?.(ws);
+          setFeedState("LIVE · " + opened.size + "/5 EXCHANGES CONNECTED");
+        };
+        ws.onmessage = event => {
+          if (!active) return;
+          try { provider.parse(JSON.parse(String(event.data))); } catch { /* Ignore malformed provider packets. */ }
+        };
+        ws.onerror = () => ws.close();
+        ws.onclose = () => {
+          opened.delete(provider.name);
+          if (active) {
+            setFeedState("MULTI-SOURCE · " + opened.size + "/5 CONNECTED · RECONNECTING");
+            window.clearTimeout(reconnectTimers[index]);
+            reconnectTimers[index] = window.setTimeout(() => connect(provider, index), retryDelays[index]);
+            retryDelays[index] = Math.min(retryDelays[index] * 2, 30000);
+          }
+        };
+      } catch {
+        if (active) {
+          reconnectTimers[index] = window.setTimeout(() => connect(provider, index), retryDelays[index]);
+          retryDelays[index] = Math.min(retryDelays[index] * 2, 30000);
+        }
       }
     };
-    document.addEventListener("visibilitychange", onVisibility);
-    connect();
+
+    providers.forEach(connect);
+    const visibility = () => {
+      if (document.hidden) {
+        sockets.forEach(ws => ws?.close());
+        reconnectTimers.forEach(id => window.clearTimeout(id));
+      } else {
+        providers.forEach((provider, index) => {
+          if (!sockets[index] || sockets[index].readyState === WebSocket.CLOSED) connect(provider, index);
+        });
+      }
+    };
+    document.addEventListener("visibilitychange", visibility);
     return () => {
       active = false;
-      window.clearTimeout(retryTimer);
-      document.removeEventListener("visibilitychange", onVisibility);
-      if (socket) {
-        socket.onclose = null;
-        socket.onerror = null;
-        socket.onmessage = null;
-        socket.close();
-      }
+      document.removeEventListener("visibilitychange", visibility);
+      reconnectTimers.forEach(id => window.clearTimeout(id));
+      sockets.forEach(ws => {
+        ws.onclose = null; ws.onerror = null; ws.onmessage = null; ws.close();
+      });
     };
   }, [feed]);
 
