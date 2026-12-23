@@ -763,3 +763,25 @@ body:before{
   .nx-reactor > .nx-orbit{animation:none!important}
   .nx-particles{opacity:.3}
 }
+
+
+/* NEXUS 3.7 — Mono Pulse particle sphere and particulate torus rings */
+.nx-reactor::before,.nx-reactor::after{display:none!important;content:none!important}
+.nx-reactor>.nx-orbit{display:none!important;opacity:0!important}
+.nx-core-network{width:100%!important;height:100%!important;opacity:1!important;filter:drop-shadow(0 0 8px rgba(177,91,255,.38))}
+.nx-reactor-center{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important}
+.nx-reactor{background:transparent!important}
+@media(max-width:700px){.nx-core-network{width:100%!important;height:100%!important;opacity:.94!important}}
+@media(prefers-reduced-motion:reduce){.nx-core-network{opacity:.82!important}}
+
+
+/* Mono Pulse cleanup — remove the stray top ornament and keep the particle core clean */
+.nx-reactor::before,.nx-reactor::after,
+.nx-reactor-center::before,.nx-reactor-center::after{content:none!important;display:none!important}
+.nx-reactor>.nx-orbit{display:none!important}
+.nx-reactor-center{background:transparent!important;border:0!important;outline:0!important;box-shadow:none!important}
+.nx-core-network{display:block!important;overflow:visible;filter:drop-shadow(0 0 7px rgba(177,91,255,.28))!important}
+
+
+/* NEXUS 3.8 — remove legacy secondary hero sphere artwork */
+.nx-hero-art{display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important}
